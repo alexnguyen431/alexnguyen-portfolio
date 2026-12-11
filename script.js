@@ -99,9 +99,8 @@
   }
 
   function getEmailClickLocation(link) {
-    if (link.classList.contains('main-blurb-availability')) return 'blurb';
+    if (link.classList.contains('hero-email-button')) return 'blurb';
     if (link.classList.contains('call-message-email')) return 'call-overlay';
-    if (link.classList.contains('header-email-fab')) return 'header';
     if (link.closest('.fab-nav')) return 'fab-nav';
     if (link.closest('.sidebar-nav')) return 'sidebar';
     return 'other';
@@ -110,29 +109,22 @@
   document.addEventListener('click', function(e) {
     var link = e.target.closest('a[href^="mailto:"]');
     if (!link) return;
-    if (link.classList.contains('header-email-fab')) {
-      trackEvent('header-email-click', { location: 'header' });
-    }
     trackEvent('email-click', { location: getEmailClickLocation(link) });
   });
 
-  (function initHeaderEmailHoverTracking() {
-    var headerEmail = document.querySelector('.header-email-fab');
-    if (!headerEmail) return;
+  (function initHeroEmailHoverTracking() {
+    var heroEmail = document.querySelector('.hero-email-button');
+    if (!heroEmail) return;
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-    headerEmail.addEventListener('mouseenter', function() {
-      trackEvent('header-email-hover', { location: 'header' });
+    heroEmail.addEventListener('mouseenter', function() {
+      trackEvent('hero-email-hover', { location: 'blurb' });
     }, { passive: true });
   })();
 
   /* ----- Main blurb word-by-word reveal (runs early so a later error never blocks transition to full site) ----- */
   const mqMobileIntro = window.matchMedia('(max-width: 768px)');
   const reduceMotionIntro = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function introRevealLayoutReady() {
-    return root.classList.contains('blurb-reveal-done') || root.classList.contains('site-reveal-prep');
-  }
 
   function finishMobileIntro() {
     root.classList.add('mobile-intro-done');
@@ -608,37 +600,6 @@
     return null;
   }
 
-  function normalizeWheelDeltas(e, sizeEl) {
-    var el = sizeEl || document.documentElement;
-    var width = el.clientWidth || window.innerWidth;
-    var height = el.clientHeight || window.innerHeight;
-    var deltaX = e.deltaX;
-    var deltaY = e.deltaY;
-    if (e.deltaMode === 1) {
-      deltaX *= 16;
-      deltaY *= 16;
-    } else if (e.deltaMode === 2) {
-      deltaX *= width;
-      deltaY *= height;
-    }
-    if (e.shiftKey && Math.abs(deltaY) > Math.abs(deltaX)) {
-      deltaX = deltaY;
-      deltaY = 0;
-    }
-    return { deltaX: deltaX, deltaY: deltaY };
-  }
-
-  function isHorizontalWheelIntent(deltaX, deltaY) {
-    var absX = Math.abs(deltaX);
-    var absY = Math.abs(deltaY);
-    if (absX < 1) return false;
-    if (absY < 1) return true;
-    if (absX <= absY) return false;
-    // Trackpad vertical scroll often leaks a small horizontal component.
-    if (absY >= 4 && absX < 12) return false;
-    return true;
-  }
-
   var pointerHoverIntent = (function() {
     var intentActive = false;
     var suppressedUntil = 0;
@@ -697,7 +658,7 @@
     }, { passive: true });
   }
 
-  function initCarouselPointerHover(carouselEl, vpEl, carouselState) {
+  function initCarouselPointerHover(carouselEl, vpEl) {
     if (!canHoverFinePointer || !carouselEl || !vpEl) return;
 
     var activeCard = null;
@@ -734,29 +695,9 @@
       applyBrand(card.dataset.brand);
     }
 
-    function clamp(value, min, max) {
-      return Math.min(max, Math.max(min, value));
-    }
-
     function rememberPointer(x, y) {
       latestDocumentPointer.x = x;
       latestDocumentPointer.y = y;
-    }
-
-    function updateCaseStudyPill(card, x, y) {
-      var pill = card.querySelector('.case-study-pill');
-      if (!pill) return;
-      var rect = card.getBoundingClientRect();
-      var pillRect = pill.getBoundingClientRect();
-      var localX = x - rect.left;
-      var localY = y - rect.top;
-      var gutter = 18;
-      var minX = pillRect.width / 2 + gutter;
-      var maxX = rect.width - pillRect.width / 2 - gutter;
-      var minY = pillRect.height + gutter;
-      var maxY = rect.height - gutter;
-      card.style.setProperty('--case-study-pill-x', clamp(localX, minX, maxX) + 'px');
-      card.style.setProperty('--case-study-pill-y', clamp(localY, minY, maxY) + 'px');
     }
 
     function getAllCards() {
@@ -805,7 +746,6 @@
       var card = getCardFromPoint(x, y);
       if (card) {
         setActiveCard(card, true);
-        if (isWorkCarousel) updateCaseStudyPill(card, x, y);
       }
     }
 
@@ -837,7 +777,6 @@
         brandIntentCard = null;
         setActiveCard(card, true);
         trackCarouselCardHover(card);
-        if (isWorkCarousel) updateCaseStudyPill(card, e.clientX, e.clientY);
       }, { passive: true });
 
       card.addEventListener('mousemove', function(e) {
@@ -848,7 +787,6 @@
         if (activeCard === card) {
           if (isWorkCarousel) {
             applyBrandForCard(card);
-            updateCaseStudyPill(card, e.clientX, e.clientY);
           }
         }
       }, { passive: true });
@@ -892,7 +830,7 @@
   /* ----- Intro peek: Selected Work cards visible at bottom of first viewport ----- */
   var lockedWorkPeekLayout = null;
 
-  /* Keep the blurb a consistent distance below the fixed header on every screen.
+  /* Keep the blurb a consistent distance below the header on every screen.
      The CSS --site-header-clearance is only an estimate; on some viewports the
      real header is taller, leaving the blurb cramped against it. Measure the
      actual header and drive the clearance (plus breathing room) from it. */
@@ -1014,15 +952,6 @@
     runLayoutWorkPeek();
   }
 
-  if (root.classList.contains('blurb-reveal-done')) {
-    runLayoutWorkPeek();
-  } else if (!reduceMotionIntro) {
-    primeIntroLayout();
-    window.addEventListener('blurb-reveal-complete', handleBlurbRevealComplete, { once: true });
-  } else {
-    window.addEventListener('blurb-reveal-complete', handleBlurbRevealComplete, { once: true });
-  }
-
   window.addEventListener('resize', function() {
     clearTimeout(layoutWorkPeek._timer);
     layoutWorkPeek._timer = setTimeout(function() {
@@ -1058,13 +987,6 @@
   }
 
   /* ----- Carousels (Selected Work + Side projects) ----- */
-  function getCarouselCardKey(slide) {
-    if (!slide) return '';
-    var card = slide.querySelector('.bento-card, .side-project-card');
-    if (!card) return '';
-    return card.getAttribute('data-side-project') || card.getAttribute('data-brand') || '';
-  }
-
   function getMediaLoadingContainer(mediaEl) {
     if (!mediaEl) return null;
     return mediaEl.closest('.phone-mockup, .video-frame, .card-stack-card, .asset-lightbox-item');
@@ -1197,40 +1119,6 @@
     });
   }
 
-  function syncCarouselClonePosters(carouselEl, cardKey, sourceVideo, posterUrl) {
-    if (!carouselEl || !cardKey || !sourceVideo || !posterUrl) return;
-    var sourceLabel = sourceVideo.getAttribute('aria-label') || '';
-    var sourceVideos = sourceVideo.closest('.carousel-slide')
-      ? sourceVideo.closest('.carousel-slide').querySelectorAll('video')
-      : [];
-    var sourceIndex = Array.prototype.indexOf.call(sourceVideos, sourceVideo);
-
-    carouselEl.querySelectorAll('.carousel-slide--clone').forEach(function(slide) {
-      if (getCarouselCardKey(slide) !== cardKey) return;
-      var cloneVideos = slide.querySelectorAll('video');
-      var cloneVideo = null;
-
-      if (sourceLabel) {
-        Array.prototype.forEach.call(cloneVideos, function(video) {
-          if (!cloneVideo && video.getAttribute('aria-label') === sourceLabel) {
-            cloneVideo = video;
-          }
-        });
-      }
-
-      if (!cloneVideo && sourceIndex >= 0) cloneVideo = cloneVideos[sourceIndex];
-      if (!cloneVideo) return;
-
-      cloneVideo.setAttribute('data-poster', posterUrl);
-      cloneVideo.setAttribute('poster', posterUrl);
-
-      var posterImg = cloneVideo.parentElement
-        ? cloneVideo.parentElement.querySelector('.video-frame-poster, .phone-mockup-poster')
-        : null;
-      if (posterImg && !posterImg.getAttribute('src')) posterImg.src = posterUrl;
-    });
-  }
-
   function captureVideoPoster(video) {
     if (!video || video.getAttribute('data-poster') || video.getAttribute('poster')) return;
     if (video.getAttribute('data-poster-capture')) return;
@@ -1253,9 +1141,6 @@
         video.setAttribute('data-poster', dataUrl);
         video.setAttribute('poster', dataUrl);
         video.setAttribute('data-poster-capture', 'done');
-        var slide = video.closest('.carousel-slide');
-        var carouselEl = video.closest('.carousel');
-        syncCarouselClonePosters(carouselEl, getCarouselCardKey(slide), video, dataUrl);
       } catch (err) {
         video.setAttribute('data-poster-capture', 'failed');
       }
@@ -1268,25 +1153,6 @@
 
     video.setAttribute('data-poster-capture', 'pending');
     video.addEventListener('loadeddata', tryCapture, { once: true });
-  }
-
-  function replaceCloneMediaWithPoster(el) {
-    var frame = el.closest('.phone-mockup--video, .video-frame');
-    if (!frame) {
-      el.remove();
-      return;
-    }
-
-    var poster = el.getAttribute('data-poster') || el.getAttribute('poster');
-    if (!poster) return;
-
-    var isPhone = frame.classList.contains('phone-mockup--video');
-    var img = document.createElement('img');
-    img.alt = '';
-    img.setAttribute('aria-hidden', 'true');
-    img.className = isPhone ? 'phone-mockup-poster' : 'video-frame-poster';
-    img.src = poster;
-    el.replaceWith(img);
   }
 
   function isDesktopWalkthroughVideo(video) {
@@ -1318,40 +1184,6 @@
     } catch (err) {
       return current.indexOf(url) !== -1 || url.indexOf(current) !== -1;
     }
-  }
-
-  function syncCloneMediaFromOriginal(clone, original) {
-    var origVideos = original.querySelectorAll('video');
-    var cloneVideos = clone.querySelectorAll('video');
-    var i = cloneVideos.length;
-    while (i--) {
-      var cloneVideo = cloneVideos[i];
-      var origVideo = origVideos[i];
-      if (!origVideo) continue;
-
-      var poster = origVideo.getAttribute('data-poster') || origVideo.getAttribute('poster');
-      if (poster) {
-        cloneVideo.setAttribute('data-poster', poster);
-        cloneVideo.setAttribute('poster', poster);
-      }
-
-      var src = resolveCarouselVideoSrc(origVideo);
-      if (src) {
-        if (!cloneVideo.getAttribute('data-src')) {
-          cloneVideo.setAttribute('data-src', origVideo.getAttribute('data-src') || src);
-        }
-        var mobileSrc = origVideo.getAttribute('data-src-mobile');
-        if (mobileSrc) {
-          cloneVideo.setAttribute('data-src-mobile', mobileSrc);
-        }
-        cloneVideo.removeAttribute('data-loaded');
-        cloneVideo.removeAttribute('src');
-        resetMediaLoadingState(getMediaLoadingContainer(cloneVideo));
-      }
-    }
-    clone.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(function(img) {
-      bindCarouselImageReadyState(img);
-    });
   }
 
   function markVideoFramePlaying(mediaEl) {
@@ -1420,7 +1252,7 @@
       iframe.src = url;
       iframe.setAttribute('data-loaded', 'true');
     });
-    slide.querySelectorAll('video[data-src]').forEach(function(video) {
+    slide.querySelectorAll('video[data-src], video[src]').forEach(function(video) {
       var url = resolveCarouselVideoSrc(video);
       if (!url) return;
       prepareDesktopWalkthroughVideo(video);
@@ -1446,7 +1278,7 @@
         markMediaPlaying(getMediaLoadingContainer(video));
         markVideoFramePlaying(video);
       }, { once: true });
-      video.src = url;
+      if (!videoSourceMatches(video, url)) video.src = url;
       video.setAttribute('data-loaded', 'true');
       function tryPlayVideo() {
         video.play().then(function() {
@@ -1464,922 +1296,195 @@
     slide.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(bindCarouselImageReadyState);
   }
 
-  function isCarouselSlideVisibleInViewport(vpEl, slide, minRatio) {
-    if (!vpEl || !slide) return false;
-    var vpRect = vpEl.getBoundingClientRect();
-    var rect = slide.getBoundingClientRect();
-    if (rect.width <= 0) return false;
-    var visibleWidth = Math.min(rect.right, vpRect.right) - Math.max(rect.left, vpRect.left);
-    var threshold = minRatio == null ? 0.12 : minRatio;
-    return visibleWidth > rect.width * threshold;
+  function initCarousel(carousel) {
+    const viewport = carousel.querySelector('.carousel-viewport');
+    const slides = Array.from(viewport.querySelectorAll('.carousel-slide'));
+    const heading = carousel.previousElementSibling.querySelector('h2');
+    const pagination = document.createElement('div');
+    pagination.className = 'project-pagination';
+    pagination.setAttribute('role', 'group');
+    pagination.setAttribute('aria-labelledby', heading.id);
+    heading.after(pagination);
+    viewport.tabIndex = 0;
+    viewport.setAttribute('role', 'region');
+    viewport.setAttribute('aria-roledescription', 'carousel');
+    viewport.setAttribute('aria-labelledby', heading.id);
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+
+    function position(index) {
+      return slides[index].offsetLeft - slides[0].offsetLeft;
+    }
+
+    function select(index, action) {
+      index = Math.max(0, Math.min(slides.length - 1, index));
+      viewport.scrollTo({ left: position(index), behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+      trackEvent('carousel-engagement', {
+        carousel: carousel.id === 'workCarousel' ? 'work' : 'side-projects',
+        slide: getCarouselCardTitle(slides[index]), action: action
+      });
+    }
+
+    const buttons = slides.map(function(slide, index) {
+      slide.id = carousel.id + '-project-' + (index + 1);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-controls', slide.id);
+      button.setAttribute('aria-label', 'Show ' + getCarouselCardTitle(slide));
+      button.setAttribute('aria-current', String(index === 0));
+      button.addEventListener('click', function() { select(index, 'pagination'); });
+      pagination.appendChild(button);
+      return button;
+    });
+
+    function nearestSlide(left = viewport.scrollLeft) {
+      let nearest = 0;
+      for (let i = 1; i < slides.length; i++) {
+        if (Math.abs(position(i) - left) < Math.abs(position(nearest) - left)) nearest = i;
+      }
+      return nearest;
+    }
+
+    const planes = slides.map(slide => slide.querySelector('.project-card-plane'));
+    let frame = 0;
+
+    function renderCarousel() {
+      frame = 0;
+      const left = viewport.scrollLeft;
+      const nearest = nearestSlide(left);
+      if (nearest !== current) {
+        buttons[current].setAttribute('aria-current', 'false');
+        current = nearest;
+        buttons[current].setAttribute('aria-current', 'true');
+      }
+
+      // The slide remains the native snap target. Only its artwork folds, so the
+      // hit area, perspective and overlap can move without shifting the snap points.
+      const inset = slides[0].offsetLeft;
+      const width = slides[0].offsetWidth;
+      if (!width) return;
+      const stride = slides.length > 1 ? position(1) : width;
+      const gap = Math.min(stride - width, inset * 0.1);
+      const foldedWidth = Math.min(width * 0.34, inset * 0.52);
+      const exposedEdge = foldedWidth * 0.43;
+      const angle = 64;
+      const radians = angle * Math.PI / 180;
+      const scale = 0.92;
+      const perspective = width * 2.6;
+      const projectedWidth = width * scale * Math.cos(radians) /
+        (1 + width * scale * Math.sin(radians) / perspective);
+
+      planes.forEach(function(plane, index) {
+        const distance = left - index * stride;
+        if (distance <= 0 || reducedMotion.matches) {
+          if (plane.style.transform) plane.style.removeProperty('transform');
+          return;
+        }
+        const depth = distance / stride;
+        const progress = Math.min(1, depth);
+        // Keep each older card one exposed edge behind the newer card.
+        const setback = progress * (foldedWidth + gap) + Math.max(0, depth - 1) * exposedEdge;
+        const shift = distance - setback;
+        const flatten = 1 + progress * (foldedWidth / projectedWidth - 1);
+        const size = 1 + progress * (scale - 1);
+        plane.style.transform = 'translateX(' + shift + 'px) scaleX(' + flatten + ') ' +
+          'perspective(' + perspective + 'px) rotateY(' + angle * progress + 'deg) scale(' + size + ')';
+      });
+    }
+
+    function scheduleRender() {
+      if (!frame) frame = requestAnimationFrame(renderCarousel);
+    }
+
+    viewport.addEventListener('scroll', scheduleRender, { passive: true });
+    new ResizeObserver(scheduleRender).observe(viewport);
+    reducedMotion.addEventListener('change', scheduleRender);
+    scheduleRender();
+
+    carousel.parentElement.addEventListener('keydown', function(event) {
+      const buttonIndex = buttons.indexOf(event.target);
+      if (event.target !== viewport && buttonIndex < 0) return;
+      const from = buttonIndex < 0 ? current : buttonIndex;
+      const destinations = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: slides.length - 1 };
+      if (!(event.key in destinations)) return;
+      event.preventDefault();
+      const index = Math.max(0, Math.min(slides.length - 1, destinations[event.key]));
+      if (buttonIndex >= 0) buttons[index].focus({ preventScroll: true });
+      select(index, 'keyboard');
+    });
+
+    // Touch and trackpad gestures use the native scroller. Add grab-to-scroll for mice.
+    let drag = null;
+    let suppressClick = false;
+    viewport.addEventListener('pointerdown', function(event) {
+      suppressClick = false;
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft, lastX: event.clientX, time: event.timeStamp, velocity: 0, active: false };
+    });
+    viewport.addEventListener('dragstart', function(event) { event.preventDefault(); });
+    viewport.addEventListener('pointermove', function(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (!(event.buttons & 1)) { endDrag(event); return; }
+      const distance = drag.x - event.clientX;
+      if (!drag.active && Math.abs(distance) < 6) return;
+      if (!drag.active) {
+        viewport.setPointerCapture(event.pointerId);
+        viewport.classList.add('is-dragging');
+        drag.active = true;
+      }
+      const elapsed = Math.max(1, event.timeStamp - drag.time);
+      const speed = (drag.lastX - event.clientX) / elapsed;
+      drag.velocity = elapsed > 100 ? 0 : Math.max(-3, Math.min(3, speed));
+      drag.time = event.timeStamp;
+      drag.lastX = event.clientX;
+      viewport.scrollLeft = drag.left + distance;
+    });
+    function endDrag(event) {
+      if (!drag || drag.id !== event.pointerId) return;
+      const wasDragging = drag.active;
+      const releasedMoving = event.type === 'pointerup' && event.timeStamp - drag.time < 90;
+      const momentum = releasedMoving && !reducedMotion.matches ? drag.velocity * 160 : 0;
+      const index = nearestSlide(viewport.scrollLeft + momentum);
+      drag = null;
+      viewport.classList.remove('is-dragging');
+      if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+      if (wasDragging) {
+        suppressClick = true;
+        select(index, 'drag');
+      }
+    }
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    viewport.addEventListener('lostpointercapture', endDrag);
+    viewport.addEventListener('click', function(event) {
+      if (!suppressClick || event.detail === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClick = false;
+    }, true);
+    viewport.addEventListener('touchmove', function() { touchDidMove = true; }, { passive: true });
+    initCarouselPointerHover(carousel, viewport);
+
+    const media = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) ensureCarouselSlideMediaPlaying(entry.target);
+        else pauseCarouselSlideMedia(entry.target);
+      });
+    }, { threshold: 0.05 });
+    slides.forEach(function(slide) { media.observe(slide); });
   }
 
-  function loadVisibleCarouselMedia(vpEl, slideEls) {
-    slideEls.forEach(function(slide) {
-      if (isCarouselSlideVisibleInViewport(vpEl, slide)) {
-        loadCarouselSlideMedia(slide);
-      }
-    });
+  document.querySelectorAll('.carousel--work').forEach(initCarousel);
+
+  // The pagination is part of the heading height used to center the hero.
+  // Measure after both carousels have inserted it, before the first word paints.
+  if (root.classList.contains('blurb-reveal-done')) {
+    runLayoutWorkPeek();
+  } else {
+    primeIntroLayout();
+    window.addEventListener('blurb-reveal-complete', handleBlurbRevealComplete, { once: true });
   }
-
-  function loadNearbyCarouselMedia(slideEls, centerIndex, range) {
-    var span = range == null ? 2 : range;
-    // Mobile shows one slide and pauses the rest, so eagerly setting src on
-    // neighbours just floods the device's limited video decoders (each .mov is
-    // expensive) and stalls the post-blurb reveal for ~10s. Only the visible
-    // slide needs media up front; neighbours load on swipe.
-    if (mqMobileIntro.matches) span = 0;
-    for (var i = centerIndex - span; i <= centerIndex + span; i++) {
-      if (i >= 0 && i < slideEls.length) {
-        loadCarouselSlideMedia(slideEls[i]);
-      }
-    }
-  }
-
-  function initCarousel(carouselEl, controlsEl, titleEl) {
-    if (!carouselEl) return;
-
-    const vpEl = carouselEl.querySelector('.carousel-viewport');
-    if (!vpEl) return;
-
-    vpEl.addEventListener('touchmove', function() { touchDidMove = true; }, { passive: true });
-    const trackEl = carouselEl.querySelector('.carousel-track');
-    const originalSlides = Array.from(carouselEl.querySelectorAll('.carousel-slide'));
-    const ctrlRoot = controlsEl || carouselEl;
-    const prevBtn = ctrlRoot.querySelector('.carousel-btn--prev');
-    const nextBtn = ctrlRoot.querySelector('.carousel-btn--next');
-    const playBtn = ctrlRoot.querySelector('.carousel-btn--play');
-
-    const realCount = originalSlides.length;
-    if (realCount === 0) return;
-
-    const carouselName = carouselEl.id === 'sideProjectsCarousel'
-      ? 'side-projects'
-      : (carouselEl.id === 'workCarousel' ? 'work' : carouselEl.id || 'carousel');
-
-    const hasLoop = realCount > 1;
-
-    function getRealSlideIndex(index) {
-      if (!hasLoop) return index;
-      return ((index - realCount) % realCount + realCount) % realCount;
-    }
-
-    function getSlideLabel(index) {
-      var slide = originalSlides[getRealSlideIndex(index)];
-      if (!slide) return 'slide-unknown';
-      var title = slide.querySelector('.bento-card-title');
-      return title ? title.textContent.trim().replace(/\s+/g, ' ') : 'slide-unknown';
-    }
-
-    function trackCarouselEngagement(action, extra) {
-      var payload = {
-        carousel: carouselName,
-        slide: getSlideLabel(current),
-        action: action
-      };
-      if (extra) {
-        Object.keys(extra).forEach(function(key) {
-          payload[key] = extra[key];
-        });
-      }
-      trackEvent('carousel-engagement', payload);
-    }
-
-    function prepareClone(slide) {
-      const clone = slide.cloneNode(true);
-      clone.classList.add('carousel-slide--clone');
-      clone.setAttribute('aria-hidden', 'true');
-      clone.querySelectorAll('[data-carousel-hover-bound]').forEach(function(el) {
-        el.removeAttribute('data-carousel-hover-bound');
-      });
-      syncCloneMediaFromOriginal(clone, slide);
-      hydrateClonedVisualMedia(clone);
-      clone.querySelectorAll('iframe').forEach(function(el) {
-        var frame = el.closest('.phone-mockup--video, .video-frame');
-        var poster = el.getAttribute('data-poster') || el.getAttribute('poster');
-        if (frame && poster) {
-          replaceCloneMediaWithPoster(el);
-        } else {
-          el.remove();
-        }
-      });
-      return clone;
-    }
-
-    if (hasLoop) {
-      const beforeFrag = document.createDocumentFragment();
-      const afterFrag = document.createDocumentFragment();
-      originalSlides.forEach(function(slide) {
-        beforeFrag.appendChild(prepareClone(slide));
-        afterFrag.appendChild(prepareClone(slide));
-      });
-      trackEl.insertBefore(beforeFrag, originalSlides[0]);
-      trackEl.appendChild(afterFrag);
-    }
-
-    // Desktop can comfortably decode every slide's video up front. Mobile
-    // cannot: setting src on all ~13 .mov clips at once saturates the phone's
-    // video decoders and blocks the main thread, which is what made the rest of
-    // the site take ~10s to appear after the blurb. On mobile load only the
-    // first (visible) slide; the others load on swipe / when scrolled into view.
-    if (mqMobileIntro.matches) {
-      if (originalSlides[0]) loadCarouselSlideMedia(originalSlides[0]);
-    } else {
-      originalSlides.forEach(loadCarouselSlideMedia);
-    }
-
-    originalSlides.forEach(function(slide) {
-      slide.querySelectorAll('video[data-src]').forEach(function(el) {
-        if (!el.paused && el.readyState >= 2) {
-          markMediaReady(getMediaLoadingContainer(el));
-        } else {
-          bindMediaReadyState(el);
-        }
-      });
-    });
-
-    const slideEls = trackEl.querySelectorAll('.carousel-slide');
-    const count = slideEls.length;
-
-    let current = hasLoop ? realCount : 0;
-    var carouselState = {
-      getCurrentIndex: function() { return current; },
-      getSlideEls: function() { return slideEls; }
-    };
-    initCarouselPointerHover(carouselEl, vpEl, carouselState);
-    let timer = null;
-    let isAnimating = false;
-    let normalizeFallbackTimer = null;
-    let wasPlayingBeforeHover = false;
-    const INTERVAL = 30000;
-    const TRANSITION_MS = 520;
-
-    function getMetrics() {
-      var vpRect = vpEl.getBoundingClientRect();
-      var refEl = titleEl || controlsEl;
-      var refRect = refEl ? refEl.getBoundingClientRect() : vpRect;
-
-      var contentLeft = window.matchMedia('(max-width: 768px)').matches
-        ? 0
-        : refRect.left - vpRect.left;
-      var slideW = slideEls[0].offsetWidth;
-      var gapVal = parseFloat(getComputedStyle(trackEl).gap) || 16;
-      var step = slideW + gapVal;
-
-      return { contentLeft: contentLeft, step: step, ready: slideW > 0 };
-    }
-
-    function getTransform(index) {
-      if (!trackEl || !slideEls.length || !vpEl) return 0;
-      var metrics = getMetrics();
-      if (!metrics.ready) return 0;
-      return metrics.contentLeft - index * metrics.step;
-    }
-
-    function isCarouselWheelSnap() {
-      return window.matchMedia('(max-width: 768px)').matches;
-    }
-
-    function getVisualTransform() {
-      if (!trackEl) return 0;
-      return new DOMMatrixReadOnly(getComputedStyle(trackEl).transform).m41;
-    }
-
-    function syncCurrentFromVisualPosition() {
-      var metrics = getMetrics();
-      if (!metrics.ready) return;
-
-      var visualTx = getVisualTransform();
-      var rawIndex = (metrics.contentLeft - visualTx) / metrics.step;
-      rawIndex = Math.max(0, Math.min(count - 1, rawIndex));
-      var newCurrent = wrapCarouselIndex(Math.round(rawIndex));
-
-      if (newCurrent !== current) {
-        current = newCurrent;
-      }
-
-      if (!isCarouselWheelSnap()) {
-        freeScrollOffset = getTransform(current) - visualTx;
-      } else {
-        freeScrollOffset = 0;
-      }
-    }
-
-    function clampFreeScrollOffset() {
-      if (isCarouselWheelSnap() || !getMetrics().ready) return;
-
-      var maxOffset = getTransform(current) - getTransform(count - 1);
-      var minOffset = getTransform(current) - getTransform(0);
-      if (maxOffset < minOffset) {
-        var tmp = maxOffset;
-        maxOffset = minOffset;
-        minOffset = tmp;
-      }
-      freeScrollOffset = Math.max(minOffset, Math.min(maxOffset, freeScrollOffset));
-    }
-
-    function reconcileFreeScrollPosition() {
-      if (!hasLoop || isCarouselWheelSnap()) return;
-
-      syncCurrentFromVisualPosition();
-      clampFreeScrollOffset();
-      normalizeLoopPosition(true);
-
-      trackEl.style.transition = 'none';
-      trackEl.style.transform = 'translate3d(' + (getTransform(current) - freeScrollOffset) + 'px, 0, 0)';
-      void trackEl.offsetHeight;
-      trackEl.style.transition = '';
-      applyCarouselMediaForCurrent();
-      if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-    }
-
-    function setTrackWheeling(active) {
-      trackEl.classList.toggle('is-wheeling', !!active);
-    }
-
-    function setTransform(index, animate) {
-      var tx = getTransform(index);
-      if (animate !== false) {
-        freeScrollOffset = 0;
-      } else if (!isCarouselWheelSnap()) {
-        tx -= freeScrollOffset;
-      }
-      if (animate === false) trackEl.style.transition = 'none';
-      if (animate !== false) {
-        trackEl.classList.add('is-sliding');
-      }
-      trackEl.style.transform = 'translate3d(' + tx + 'px, 0, 0)';
-      if (animate === false) {
-        void trackEl.offsetHeight;
-        trackEl.style.transition = '';
-      }
-    }
-
-    function applyCarouselMediaForCurrent() {
-      slideEls.forEach(function(slide) {
-        if (isCarouselSlideVisibleInViewport(vpEl, slide)) {
-          ensureCarouselSlideMediaPlaying(slide);
-        } else {
-          pauseCarouselSlideMedia(slide);
-        }
-      });
-    }
-
-    function ensureCarouselMediaAtIndex() {
-      normalizeLoopPosition(false);
-      applyCarouselMediaForCurrent();
-    }
-
-    function completeCarouselStep() {
-      if (normalizeFallbackTimer) {
-        clearTimeout(normalizeFallbackTimer);
-        normalizeFallbackTimer = null;
-      }
-      if (!isAnimating) return;
-      isAnimating = false;
-      freeScrollOffset = 0;
-      syncCurrentFromVisualPosition();
-      normalizeLoopPosition(false);
-      loadCarouselMediaAround(current, 2);
-      applyCarouselMediaForCurrent();
-      loadVisibleCarouselMedia(vpEl, slideEls);
-      trackEl.classList.remove('is-sliding');
-      if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-      requestAnimationFrame(function() {
-        normalizeLoopPosition(false);
-        if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-        queueSiteHeaderToneUpdate(180);
-      });
-    }
-
-    function finishCarouselTransition() {
-      completeCarouselStep();
-    }
-
-    function normalizeLoopPosition(preserveVisual, preserveTxOverride) {
-      if (!hasLoop) return false;
-      var metrics = getMetrics();
-      var txAdjust = 0;
-      var shifted = false;
-      while (current >= realCount * 2) {
-        current -= realCount;
-        if (metrics.ready) txAdjust += realCount * metrics.step;
-        shifted = true;
-      }
-      while (current < realCount) {
-        current += realCount;
-        if (metrics.ready) txAdjust -= realCount * metrics.step;
-        shifted = true;
-      }
-      if (!shifted) return false;
-
-      if (preserveVisual && !isCarouselWheelSnap() && metrics.ready) {
-        var preserveTx = preserveTxOverride != null ? preserveTxOverride : getVisualTransform();
-        preserveTx += txAdjust;
-        freeScrollOffset = getTransform(current) - preserveTx;
-        clampFreeScrollOffset();
-      } else {
-        freeScrollOffset = 0;
-      }
-
-      trackEl.style.transition = 'none';
-      var tx = getTransform(current);
-      if (!isCarouselWheelSnap() && preserveVisual) {
-        tx -= freeScrollOffset;
-      }
-      trackEl.style.transform = 'translate3d(' + tx + 'px, 0, 0)';
-      void trackEl.offsetHeight;
-      trackEl.style.transition = '';
-      if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-      return true;
-    }
-
-    function wrapCarouselIndex(index) {
-      if (!hasLoop) return Math.max(0, Math.min(index, count - 1));
-      while (index >= count) index -= realCount;
-      while (index < 0) index += realCount;
-      return index;
-    }
-
-    function loadCarouselMediaAround(index, range) {
-      var span = range == null ? 3 : range;
-      // See loadNearbyCarouselMedia: on mobile only load the slide in view to
-      // avoid saturating the decoder. Neighbours load when navigated to.
-      if (mqMobileIntro.matches) span = 0;
-      for (var offset = -span; offset <= span; offset++) {
-        var idx = wrapCarouselIndex(index + offset);
-        loadCarouselSlideMedia(slideEls[idx]);
-        loadCarouselSlideMedia(originalSlides[getRealSlideIndex(idx)]);
-      }
-    }
-
-    function go(i, animate) {
-      if (animate === undefined) animate = true;
-      if (!getMetrics().ready) return;
-      if (animate && isAnimating) return;
-
-      if (animate && canHoverFinePointer) {
-        pointerHoverIntent.suppress(TRANSITION_MS + 120);
-      }
-
-      freeScrollOffset = 0;
-      current = wrapCarouselIndex(i);
-
-      if (!mqMobileIntro.matches || !animate) {
-        loadCarouselMediaAround(current, 3);
-      }
-      setTransform(current, animate);
-      if (animate) {
-        isAnimating = true;
-        if (normalizeFallbackTimer) clearTimeout(normalizeFallbackTimer);
-        normalizeFallbackTimer = setTimeout(completeCarouselStep, TRANSITION_MS + 60);
-      } else {
-        normalizeLoopPosition(false);
-        ensureCarouselMediaAtIndex();
-        loadVisibleCarouselMedia(vpEl, slideEls);
-        if (typeof vpEl._scheduleCarouselHoverSync === 'function') {
-          vpEl._scheduleCarouselHoverSync();
-        }
-      }
-    }
-
-    function settlePosition(animate, skipMedia) {
-      if (!getMetrics().ready) {
-        if (!introRevealLayoutReady()) return;
-        settlePosition._retries = (settlePosition._retries || 0) + 1;
-        if (settlePosition._retries < 48) {
-          requestAnimationFrame(function() { settlePosition(animate, skipMedia); });
-        }
-        return;
-      }
-      settlePosition._retries = 0;
-      normalizeLoopPosition(false);
-      freeScrollOffset = 0;
-      setTransform(current, animate === true);
-      // applyCarouselMediaForCurrent() starts decoding the visible video. On
-      // mobile we skip it during the reveal so the fade isn't stuttered by
-      // decode work, then run it once the fade has finished.
-      if (!skipMedia) applyCarouselMediaForCurrent();
-    }
-
-    var WORK_CAROUSEL_TARGET_HEIGHT = 710;
-
-    function equalizeCarouselCardHeights() {
-      if (!introRevealLayoutReady()) return;
-
-      var allCards = trackEl.querySelectorAll('.carousel-slide .bento-card');
-      allCards.forEach(function(card) {
-        card.style.minHeight = '';
-      });
-
-      if (!getMetrics().ready) {
-        equalizeCarouselCardHeights._retries = (equalizeCarouselCardHeights._retries || 0) + 1;
-        if (equalizeCarouselCardHeights._retries < 48) {
-          requestAnimationFrame(equalizeCarouselCardHeights);
-        }
-        return;
-      }
-      equalizeCarouselCardHeights._retries = 0;
-
-      if (trackEl.id === 'workCarousel' && typeof window.applyWorkCarouselTargetHeight === 'function') {
-        window.applyWorkCarouselTargetHeight();
-      } else if (trackEl.id === 'workCarousel' && typeof window.layoutPhoneScrollCards === 'function') {
-        window.layoutPhoneScrollCards();
-      }
-
-      var maxHeight = 0;
-      originalSlides.forEach(function(slide) {
-        var card = slide.querySelector('.bento-card');
-        if (!card) return;
-        maxHeight = Math.max(maxHeight, card.offsetHeight);
-      });
-
-      if (maxHeight <= 0) return;
-
-      var isMobileCarousel = window.matchMedia('(max-width: 768px)').matches;
-      if (trackEl.id === 'workCarousel' && isMobileCarousel) {
-        var mobileCap = Math.round(window.innerHeight * 0.62);
-        maxHeight = Math.min(maxHeight, mobileCap);
-      }
-      var heightPx = Math.ceil(maxHeight) + 'px';
-      if (trackEl.id === 'workCarousel' && !isMobileCarousel && maxHeight < WORK_CAROUSEL_TARGET_HEIGHT) {
-        heightPx = WORK_CAROUSEL_TARGET_HEIGHT + 'px';
-      }
-      allCards.forEach(function(card) {
-        card.style.minHeight = heightPx;
-      });
-
-      if (typeof window.layoutSquarePhoneScroll === 'function') {
-        requestAnimationFrame(window.layoutSquarePhoneScroll);
-      }
-    }
-
-    if (trackEl.id === 'workCarousel') {
-      window.equalizeWorkCarouselCardHeights = equalizeCarouselCardHeights;
-    }
-
-    if (hasLoop) {
-      trackEl.addEventListener('transitionend', function(e) {
-        if (e.target !== trackEl || e.propertyName.indexOf('transform') === -1 || !isAnimating) return;
-        finishCarouselTransition();
-      });
-    }
-
-    function play() {
-      stop();
-      timer = setInterval(function() { go(current + 1); }, INTERVAL);
-      if (playBtn) {
-        playBtn.setAttribute('data-playing', 'true');
-        playBtn.setAttribute('aria-label', 'Pause carousel');
-      }
-    }
-
-    function stop() {
-      if (timer) clearInterval(timer);
-      timer = null;
-      if (playBtn) {
-        playBtn.setAttribute('data-playing', 'false');
-        playBtn.setAttribute('aria-label', 'Play carousel');
-      }
-    }
-
-    if (prevBtn) prevBtn.addEventListener('click', function() {
-      go(current - 1);
-      stop();
-      trackCarouselEngagement('prev');
-    });
-    if (nextBtn) nextBtn.addEventListener('click', function() {
-      go(current + 1);
-      stop();
-      trackCarouselEngagement('next');
-    });
-    if (playBtn) playBtn.addEventListener('click', function() {
-      if (playBtn.getAttribute('data-playing') === 'true') {
-        stop();
-        trackCarouselEngagement('pause');
-      } else {
-        play();
-        trackCarouselEngagement('play');
-      }
-    });
-
-    vpEl.addEventListener('mouseenter', function() {
-      wasPlayingBeforeHover = !!timer;
-      stop();
-    });
-    vpEl.addEventListener('mouseleave', function() {
-      if (wasPlayingBeforeHover) play();
-    });
-
-    function runCarouselLayoutPass(skipMedia) {
-      settlePosition._retries = 0;
-      equalizeCarouselCardHeights._retries = 0;
-      settlePosition(false, skipMedia);
-      equalizeCarouselCardHeights();
-      if (skipMedia) return;
-      loadNearbyCarouselMedia(slideEls, current, 2);
-      loadVisibleCarouselMedia(vpEl, slideEls);
-    }
-
-    current = hasLoop ? realCount : 0;
-
-    // On mobile, hold off all video decode until the content-reveal fade has
-    // finished so the IntersectionObservers below don't load media mid-fade.
-    var mediaRevealReady = !mqMobileIntro.matches;
-
-    window.addEventListener('blurb-reveal-complete', function() {
-      var deferMedia = mqMobileIntro.matches;
-      // Settle position + card heights synchronously while the revealed
-      // sections are still at opacity 0, so the layout is stable for the
-      // whole fade. On mobile, one pass only (no trailing rAF relayout) and
-      // defer video decode until after the fade.
-      runCarouselLayoutPass(deferMedia);
-      if (!deferMedia) {
-        requestAnimationFrame(function() {
-          requestAnimationFrame(function() { runCarouselLayoutPass(deferMedia); });
-        });
-      }
-      if (deferMedia) {
-        setTimeout(function() {
-          mediaRevealReady = true;
-          runCarouselLayoutPass(false);
-        }, 1200);
-      }
-    }, { once: true });
-
-    window.addEventListener('load', function() {
-      if (!root.classList.contains('blurb-reveal-done')) return;
-      equalizeCarouselCardHeights();
-    });
-    carouselEl.querySelectorAll('img').forEach(function(img) {
-      if (!img.complete) {
-        img.addEventListener('load', function() {
-          if (root.classList.contains('blurb-reveal-done')) equalizeCarouselCardHeights();
-        }, { once: true });
-      }
-    });
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      var observer = new IntersectionObserver(function(entries) {
-        entries.forEach(function(entry) {
-          if (entry.isIntersecting) {
-            play();
-            if (mediaRevealReady) {
-              loadVisibleCarouselMedia(vpEl, slideEls);
-              applyCarouselMediaForCurrent();
-            }
-          } else {
-            stop();
-          }
-        });
-      }, { threshold: 0.1, rootMargin: '0px' });
-      observer.observe(carouselEl);
-    } else {
-      play();
-    }
-
-    var resizeTimer;
-    var lockedCarouselViewport = null;
-    function onCarouselViewportChange() {
-      var viewportHeight = window.innerHeight;
-      var viewportWidth = window.innerWidth;
-      var isMobileCarousel = window.matchMedia('(max-width: 768px)').matches;
-      if (
-        isMobileCarousel &&
-        lockedCarouselViewport &&
-        viewportWidth === lockedCarouselViewport.width &&
-        Math.abs(viewportHeight - lockedCarouselViewport.height) < 140
-      ) {
-        return;
-      }
-      lockedCarouselViewport = {
-        height: viewportHeight,
-        width: viewportWidth
-      };
-
-      if (root.classList.contains('blurb-reveal-done')) layoutWorkPeek();
-      isAnimating = false;
-      normalizeLoopPosition(false);
-      settlePosition(false);
-      equalizeCarouselCardHeights();
-      loadNearbyCarouselMedia(slideEls, current, 2);
-      ensureCarouselMediaAtIndex();
-      loadVisibleCarouselMedia(vpEl, slideEls);
-      if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-    }
-
-    window.addEventListener('resize', function() {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(onCarouselViewportChange, 100);
-    });
-    window.addEventListener(PORTFOLIO_LAYOUT_EVENT, function(e) {
-      if (!e.detail || e.detail.pass !== 'post-intro') return;
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(onCarouselViewportChange, 0);
-    });
-
-    var touchStartX = 0;
-    var touchStartY = 0;
-    var SWIPE_THRESHOLD = 50;
-
-    vpEl.addEventListener('touchstart', function(e) {
-      if (e.touches.length === 1) {
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-      }
-    }, { passive: true });
-
-    vpEl.addEventListener('touchend', function(e) {
-      if (e.changedTouches.length !== 1) return;
-      var touchEndX = e.changedTouches[0].clientX;
-      var touchEndY = e.changedTouches[0].clientY;
-      var deltaX = touchStartX - touchEndX;
-      var deltaY = touchStartY - touchEndY;
-      if (Math.abs(deltaX) > SWIPE_THRESHOLD && Math.abs(deltaX) > Math.abs(deltaY)) {
-        stop();
-        if (deltaX > 0) {
-          go(current + 1);
-          trackCarouselEngagement('swipe', { direction: 'next' });
-        } else {
-          go(current - 1);
-          trackCarouselEngagement('swipe', { direction: 'prev' });
-        }
-      }
-    }, { passive: true });
-
-    var dragStartX = 0;
-    var dragStartY = 0;
-    var isDragging = false;
-
-    vpEl.addEventListener('mousedown', function(e) {
-      if (e.button !== 0) return;
-      isDragging = true;
-      vpEl.classList.add('is-dragging');
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-    });
-
-    window.addEventListener('mousemove', function(e) {
-      if (!isDragging) return;
-      e.preventDefault();
-    }, { passive: false });
-
-    window.addEventListener('mouseup', function(e) {
-      if (!isDragging || e.button !== 0) return;
-      isDragging = false;
-      vpEl.classList.remove('is-dragging');
-      var deltaX = dragStartX - e.clientX;
-      var deltaY = dragStartY - e.clientY;
-      if (Math.abs(deltaX) > SWIPE_THRESHOLD && Math.abs(deltaX) > Math.abs(deltaY)) {
-        stop();
-        if (deltaX > 0) {
-          go(current + 1);
-          trackCarouselEngagement('swipe', { direction: 'next' });
-        } else {
-          go(current - 1);
-          trackCarouselEngagement('swipe', { direction: 'prev' });
-        }
-      }
-    });
-
-    var wheelDragOffset = 0;
-    var freeScrollOffset = 0;
-    var wheelEndTimer = null;
-    var isWheelScrolling = false;
-    var wheelCommittedSteps = 0;
-    var WHEEL_END_MS = 140;
-    var WHEEL_SNAP_RATIO = 0.2;
-    var WHEEL_COMMIT_RATIO = 0.72;
-
-    function syncCurrentForFreeScroll() {
-      var metrics = getMetrics();
-      if (!metrics.ready) return;
-
-      var visualTx = getTransform(current) - freeScrollOffset;
-      var loopSpan = hasLoop ? realCount * metrics.step : 0;
-      var minTx = getTransform(count - 1);
-      var maxTx = getTransform(0);
-
-      if (hasLoop && loopSpan > 0) {
-        while (visualTx < minTx - 1) {
-          visualTx += loopSpan;
-        }
-        while (visualTx > maxTx + 1) {
-          visualTx -= loopSpan;
-        }
-      }
-
-      var rawIndex = (metrics.contentLeft - visualTx) / metrics.step;
-      rawIndex = Math.max(0, Math.min(count - 1, rawIndex));
-      var newCurrent = Math.round(rawIndex);
-
-      if (newCurrent !== current) {
-        current = newCurrent;
-        applyCarouselMediaForCurrent();
-      }
-
-      freeScrollOffset = getTransform(current) - visualTx;
-
-      if (hasLoop && (current >= realCount * 2 || current < realCount)) {
-        normalizeLoopPosition(true, visualTx);
-      }
-
-      loadCarouselMediaAround(current, 3);
-    }
-
-    function resetWheelScrollState() {
-      if (wheelEndTimer) {
-        clearTimeout(wheelEndTimer);
-        wheelEndTimer = null;
-      }
-      isWheelScrolling = false;
-      wheelDragOffset = 0;
-      wheelCommittedSteps = 0;
-      setTrackWheeling(false);
-    }
-
-    function snapCarouselToCurrentInstant() {
-      isAnimating = false;
-      if (normalizeFallbackTimer) {
-        clearTimeout(normalizeFallbackTimer);
-        normalizeFallbackTimer = null;
-      }
-      if (isCarouselWheelSnap()) {
-        setTransform(current, false);
-        return;
-      }
-
-      var metrics = getMetrics();
-      if (metrics.ready) {
-        var visualTx = getVisualTransform();
-        var rawIndex = (metrics.contentLeft - visualTx) / metrics.step;
-        rawIndex = Math.max(0, Math.min(count - 1, rawIndex));
-        current = Math.round(rawIndex);
-        freeScrollOffset = getTransform(current) - visualTx;
-        if (hasLoop && (current >= realCount * 2 || current < realCount)) {
-          normalizeLoopPosition(true, visualTx);
-        }
-      }
-      setTransform(current, false);
-    }
-
-    function applyWheelTransform() {
-      var metrics = getMetrics();
-      if (!metrics.ready) return;
-      var tx;
-
-      if (isCarouselWheelSnap()) {
-        var maxRemainder = metrics.step * 0.95;
-        wheelDragOffset = Math.max(-maxRemainder, Math.min(maxRemainder, wheelDragOffset));
-        tx = getTransform(current) - wheelDragOffset;
-      } else {
-        tx = getTransform(current) - freeScrollOffset;
-      }
-
-      trackEl.style.transition = 'none';
-      trackEl.style.transform = 'translate3d(' + tx + 'px, 0, 0)';
-    }
-
-    function commitWheelSteps() {
-      if (!isCarouselWheelSnap()) return false;
-
-      var metrics = getMetrics();
-      if (!metrics.ready) return false;
-
-      var step = metrics.step;
-      var committed = false;
-
-      while (Math.abs(wheelDragOffset) >= step * WHEEL_COMMIT_RATIO) {
-        var advance = wheelDragOffset > 0 ? 1 : -1;
-        current = wrapCarouselIndex(current + advance);
-        wheelDragOffset -= advance * step;
-        wheelCommittedSteps += advance;
-        committed = true;
-      }
-
-      if (!committed) return false;
-
-      isAnimating = false;
-      if (normalizeFallbackTimer) {
-        clearTimeout(normalizeFallbackTimer);
-        normalizeFallbackTimer = null;
-      }
-      normalizeLoopPosition(false);
-      setTransform(current, false);
-      loadCarouselMediaAround(current, 3);
-      ensureCarouselMediaAtIndex();
-      loadVisibleCarouselMedia(vpEl, slideEls);
-      return true;
-    }
-
-    function finishWheelScroll() {
-      wheelEndTimer = null;
-      if (!isWheelScrolling) return;
-      isWheelScrolling = false;
-      setTrackWheeling(false);
-
-      if (!isCarouselWheelSnap()) {
-        wheelDragOffset = 0;
-        wheelCommittedSteps = 0;
-        trackEl.style.transition = '';
-        syncCurrentForFreeScroll();
-        ensureFreeScrollShowsOriginals();
-        loadVisibleCarouselMedia(vpEl, slideEls);
-        if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-        return;
-      }
-
-      var metrics = getMetrics();
-      if (!metrics.ready) {
-        wheelDragOffset = 0;
-        wheelCommittedSteps = 0;
-        setTransform(current, true);
-        return;
-      }
-
-      var step = metrics.step;
-      var offset = wheelDragOffset;
-      var committedSteps = wheelCommittedSteps;
-      wheelDragOffset = 0;
-      wheelCommittedSteps = 0;
-      trackEl.style.transition = '';
-
-      var slideDelta = 0;
-      if (Math.abs(offset) >= step * WHEEL_SNAP_RATIO) {
-        slideDelta = offset > 0 ? 1 : -1;
-      }
-
-      if (slideDelta !== 0) {
-        stop();
-        go(current + slideDelta, true);
-        if (committedSteps === 0) {
-          trackCarouselEngagement('wheel', { direction: slideDelta > 0 ? 'next' : 'prev' });
-        }
-      } else {
-        setTransform(current, true);
-        if (committedSteps !== 0) {
-          trackCarouselEngagement('wheel', {
-            direction: committedSteps > 0 ? 'next' : 'prev',
-            steps: Math.abs(committedSteps)
-          });
-        }
-      }
-    }
-
-    vpEl.addEventListener('wheel', function(e) {
-      if (!getMetrics().ready) return;
-
-      var deltas = normalizeWheelDeltas(e, vpEl);
-      if (!isHorizontalWheelIntent(deltas.deltaX, deltas.deltaY)) {
-        if (isWheelScrolling) {
-          resetWheelScrollState();
-          setTransform(current, true);
-        }
-        return;
-      }
-
-      var delta = deltas.deltaX;
-
-      e.preventDefault();
-
-      if (!isWheelScrolling) {
-        isWheelScrolling = true;
-        wheelCommittedSteps = 0;
-        setTrackWheeling(true);
-        stop();
-        snapCarouselToCurrentInstant();
-      }
-
-      if (isCarouselWheelSnap()) {
-        wheelDragOffset += delta;
-        commitWheelSteps();
-      } else {
-        freeScrollOffset += delta;
-      }
-      applyWheelTransform();
-      if (!isCarouselWheelSnap()) {
-        syncCurrentForFreeScroll();
-        applyWheelTransform();
-        if (typeof vpEl._scheduleCarouselHoverSync === 'function') vpEl._scheduleCarouselHoverSync();
-      }
-      loadVisibleCarouselMedia(vpEl, slideEls);
-
-      if (wheelEndTimer) clearTimeout(wheelEndTimer);
-      wheelEndTimer = setTimeout(finishWheelScroll, WHEEL_END_MS);
-    }, { passive: false });
-  }
-
-  initCarousel(
-    document.getElementById('workCarousel'),
-    document.getElementById('workCarouselControls'),
-    document.getElementById('work')
-  );
-
-  initCarousel(
-    document.getElementById('sideProjectsCarousel'),
-    document.getElementById('sideProjectsCarouselControls'),
-    document.getElementById('side-projects')
-  );
 
   (function initCardVisualScroll() {
     var SQUARE_DESKTOP_ASPECT = 2562 / 2032;
@@ -2450,7 +1555,7 @@
       }
       if (!refPhone) return 0;
 
-      var width = refPhone.getBoundingClientRect().width;
+      var width = refPhone.offsetWidth;
       return width >= 8 ? width : 0;
     }
 
@@ -2480,7 +1585,7 @@
           phone.style.maxWidth = 'min(36%, max(64px, 30cqi))';
         });
 
-        phoneW = phones[0].getBoundingClientRect().width;
+        phoneW = phones[0].offsetWidth;
         row.style.width = '';
       }
 
@@ -2505,14 +1610,13 @@
       var borderBottom = parseFloat(style.borderBottomWidth) || 0;
       var borderLeft = parseFloat(style.borderLeftWidth) || 0;
       var borderRight = parseFloat(style.borderRightWidth) || 0;
-      var rect = phone.getBoundingClientRect();
-      var width = parseFloat(phone.style.width) || rect.width;
+      var width = parseFloat(phone.style.width) || phone.offsetWidth;
 
       if (width < 8) return 0;
 
       var innerWidth = Math.max(0, width - borderLeft - borderRight);
       var calculated = Math.round(innerWidth * PHONE_MOCKUP_ASPECT + borderTop + borderBottom);
-      var measured = Math.round(rect.height);
+      var measured = phone.offsetHeight;
 
       if (measured >= 8) return Math.max(calculated, measured);
       return calculated;
@@ -2547,7 +1651,7 @@
       var visualStyle = getComputedStyle(viewport);
       var padTop = parseFloat(visualStyle.paddingTop) || 0;
       var padBottom = parseFloat(visualStyle.paddingBottom) || 0;
-      var targetHeight = Math.ceil(track.getBoundingClientRect().height + padTop + padBottom);
+      var targetHeight = Math.ceil(track.offsetHeight + padTop + padBottom);
 
       viewport.style.minHeight = '0';
       viewport.style.height = targetHeight + 'px';
@@ -2587,9 +1691,9 @@
       );
 
       var phoneW = sample
-        ? Math.round(parseFloat(sample.style.width) || sample.getBoundingClientRect().width)
+        ? Math.round(parseFloat(sample.style.width) || sample.offsetWidth)
         : 0;
-      var phoneH = sample ? Math.round(sample.getBoundingClientRect().height) : 0;
+      var phoneH = sample ? Math.round(sample.offsetHeight) : 0;
 
       if (phoneW < 8) return;
 
@@ -2712,7 +1816,7 @@
 
       var rafId = null;
       var lastFrameTime = null;
-      var userTookOver = false;
+      var hoverEnded = false;
       var AUTO_SCROLL_DURATION_SEC = 13;
 
       function stop() {
@@ -2722,12 +1826,6 @@
         }
         lastFrameTime = null;
         viewport.classList.remove('is-hover-scroll-active');
-      }
-
-      function userTakeover() {
-        if (userTookOver) return;
-        userTookOver = true;
-        stop();
       }
 
       function tick(timestamp) {
@@ -2763,7 +1861,7 @@
       function start() {
         if (!pointerHoverIntent.allow()) return;
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        userTookOver = false;
+        hoverEnded = false;
 
         if (typeof window.layoutPhoneScrollCards === 'function') {
           window.layoutPhoneScrollCards();
@@ -2776,7 +1874,7 @@
               window.layoutPhoneScrollCards();
             }
             updateScrollOverflowState(viewport);
-            if (!userTookOver && canViewportScrollX(viewport)) beginAutoScroll();
+            if (!hoverEnded && canViewportScrollX(viewport)) beginAutoScroll();
           });
           return;
         }
@@ -2788,68 +1886,18 @@
 
       card.addEventListener('mouseleave', function() {
         stop();
-        userTookOver = false;
+        hoverEnded = true;
         if (!canViewportScrollX(viewport)) return;
         smoothScrollViewport(viewport, 0);
       });
 
-      return { userTakeover: userTakeover };
     }
 
-    function bindViewportManualScroll(viewport, onUserTakeover) {
+    document.querySelectorAll('#workCarousel .bento-card-visual--scroll-x').forEach(function(viewport) {
       updateScrollOverflowState(viewport);
-
-      viewport.addEventListener('mousedown', function(e) {
-        if (!canViewportScrollX(viewport)) return;
-        if (onUserTakeover) onUserTakeover();
-        e.stopPropagation();
-      });
-
-      viewport.addEventListener('touchstart', function(e) {
-        if (!canViewportScrollX(viewport)) return;
-        if (onUserTakeover) onUserTakeover();
-        e.stopPropagation();
-      }, { passive: true });
-
-      viewport.addEventListener('wheel', function(e) {
-        if (!canViewportScrollX(viewport)) return;
-
-        var deltas = normalizeWheelDeltas(e, viewport);
-        if (!isHorizontalWheelIntent(deltas.deltaX, deltas.deltaY)) return;
-
-        var deltaX = deltas.deltaX;
-
-        var atLeft = viewport.scrollLeft <= 0;
-        var atRight = viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 1;
-        if ((deltaX < 0 && atLeft) || (deltaX > 0 && atRight)) return;
-
-        if (onUserTakeover) onUserTakeover();
-        e.stopPropagation();
-        e.preventDefault();
-        viewport.scrollLeft += deltaX;
-      }, { passive: false });
-    }
-
-    document.querySelectorAll('.bento-card-visual--scroll-x').forEach(function(viewport) {
-      var isClone = viewport.closest('.carousel-slide--clone');
-      var isSquare = viewport.closest('.bento-card--square');
-      var isCash = viewport.closest('.bento-card--cash');
-
-      if (isClone) {
-        bindViewportManualScroll(viewport, null);
-        return;
-      }
-
-      if (isSquare && canHoverFinePointer) {
-        bindSquareHoverScrollJump(viewport);
-      }
-
-      var cashAutoScroll = null;
-      if (isCash && canHoverFinePointer) {
-        cashAutoScroll = createCashHoverAutoScroll(viewport);
-      }
-
-      bindViewportManualScroll(viewport, cashAutoScroll ? cashAutoScroll.userTakeover : null);
+      if (!canHoverFinePointer) return;
+      if (viewport.closest('.bento-card--square')) bindSquareHoverScrollJump(viewport);
+      if (viewport.closest('.bento-card--cash')) createCashHoverAutoScroll(viewport);
     });
 
     window.addEventListener('resize', function() {
@@ -2928,8 +1976,7 @@
   var fabNavIndicator = document.getElementById('fabNavIndicator');
   var pageSections = [
     { id: 'work', label: 'Selected Work' },
-    { id: 'side-projects', label: 'Side projects & prototypes', shortLabel: 'Side Projects' },
-    { id: 'experience', label: 'Experience' }
+    { id: 'side-projects', label: 'Side projects & prototypes', shortLabel: 'Side Projects' }
   ];
 
   function getCurrentSectionIndex() {
@@ -3373,7 +2420,7 @@
   }
 
   function updateSiteHeaderTone() {
-    if (!siteHeader) return;
+    if (!siteHeader || siteHeader.getBoundingClientRect().bottom <= 0) return;
     if (!root.classList.contains('blurb-reveal-done')) {
       siteHeader.classList.remove('site-header--on-dark');
       siteHeaderToneIsDark = false;
@@ -3443,14 +2490,7 @@
   }
 
   function getAnchorScrollOffset() {
-    var header = document.querySelector('.site-header');
-    var headerHeight = header ? header.getBoundingClientRect().height : 0;
-    var extra = 8;
-    if (headerHeight > 0) return headerHeight + extra;
-
-    var rootStyles = getComputedStyle(document.documentElement);
-    var cssOffset = parseFloat(rootStyles.getPropertyValue('--anchor-scroll-offset'));
-    return Number.isFinite(cssOffset) ? cssOffset : 120;
+    return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   }
 
   function scrollToAnchor(target) {
@@ -4059,6 +3099,12 @@
     var projectNavPill = document.getElementById('assetLightboxProjectNavPill');
     if (!lightbox || !track || !scroller || !closeBtn) return;
 
+    var sheetBody = lightbox.querySelector('.project-sheet-body');
+    var summary = lightbox.querySelector('.project-sheet-summary');
+    var sheetTitle = document.getElementById('projectSheetTitle');
+    var sheetDescription = document.getElementById('projectSheetDescription');
+    var dialog = lightbox.querySelector('[role="dialog"]');
+    var pageContent = document.querySelectorAll('.layout, #fabNav');
     var lastFocus = null;
     var lightboxVideos = [];
     var workCarouselCards = [];
@@ -4144,6 +3190,9 @@
       if (!workSwitcher) return;
       workSwitcher.hidden = true;
       lightbox.classList.remove('has-work-switcher');
+      lightbox.classList.remove('has-project-sheet');
+      summary.hidden = true;
+      dialog.removeAttribute('aria-labelledby');
       if (workSwitcherIndicator) workSwitcherIndicator.hidden = true;
       hideCaseStudyLightboxNote();
       syncProjectNavZones();
@@ -4172,6 +3221,32 @@
       syncFabNavIndicator(workSwitcherTrack, workSwitcherIndicator);
     }
 
+    function updateProjectSheet(activeCard) {
+      var title = activeCard.querySelector('.bento-card-title');
+      var description = activeCard.querySelector('.bento-card-desc');
+      lightbox.classList.add('has-project-sheet');
+      var links = document.getElementById('projectSheetLinks');
+      document.getElementById('projectSheetBadge').textContent = activeCard.dataset.sheetBadge;
+      links.replaceChildren();
+      activeCard.querySelectorAll('.bento-card-body a').forEach(function(link) {
+        links.appendChild(link.cloneNode(true));
+      });
+      links.hidden = !links.childElementCount;
+      sheetTitle.textContent = title.innerText.replace(/\s+/g, ' ').trim();
+      sheetDescription.textContent = description.textContent;
+      summary.hidden = false;
+      dialog.setAttribute('aria-labelledby', sheetTitle.id);
+      sheetBody.scrollTop = 0;
+      var activeId = getCarouselCardId(activeCard);
+      var url = new URL(location.href);
+      if (url.searchParams.get('project') !== activeId) {
+        var switching = url.searchParams.has('project');
+        url.searchParams.set('project', activeId);
+        if (switching) history.replaceState(history.state, '', url);
+        else history.pushState(Object.assign({}, history.state, { portfolioSheet: true }), '', url);
+      }
+    }
+
     function updateWorkLightboxSwitcher(activeCard) {
       if (!workSwitcher || !workSwitcherTrack || !activeCard) {
         hideWorkLightboxSwitcher();
@@ -4181,6 +3256,7 @@
       workSwitcher.hidden = false;
       lightbox.classList.add('has-work-switcher');
 
+      updateProjectSheet(activeCard);
       var activeId = getCarouselCardId(activeCard);
       var activeBtn = null;
       workSwitcherTrack.querySelectorAll('.asset-lightbox-work-switcher__btn').forEach(function(btn) {
@@ -4433,6 +3509,17 @@
       );
 
       workCarouselCards.forEach(function(card) {
+        var stack = card.querySelector('.card-stack--interactive');
+        card.tabIndex = stack ? -1 : 0;
+        if (!stack) {
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-haspopup', 'dialog');
+          card.addEventListener('keydown', function(e) {
+            if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            openWorkVisualLightbox(card.querySelector('.bento-card-visual'), card);
+          });
+        }
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'fab-nav__link asset-lightbox-work-switcher__btn';
@@ -4465,6 +3552,7 @@
         return {
           type: 'video',
           src: videoSrc,
+          poster: video.getAttribute('poster'),
           label: video.getAttribute('aria-label') || 'Project video',
           flow: card.classList.contains('card-stack-card--flow'),
           featured: card.classList.contains('side-project-video-trigger')
@@ -4481,19 +3569,6 @@
         label: img.getAttribute('alt') || 'Project image',
         flow: card.classList.contains('card-stack-card--flow'),
         featured: false
-      };
-    }
-
-    function getMediaFromVideo(video) {
-      if (!video) return null;
-      var videoSrc = resolveCarouselVideoSrc(video) || video.getAttribute('src') || video.getAttribute('data-src');
-      if (!videoSrc) return null;
-      return {
-        type: 'video',
-        src: videoSrc,
-        label: video.getAttribute('aria-label') || 'Project video',
-        flow: false,
-        featured: true
       };
     }
 
@@ -4661,6 +3736,7 @@
       lightbox.classList.add('is-open');
       syncProjectNavZones();
       closeBtn.focus({ preventScroll: true });
+      pageContent.forEach(function(el) { el.inert = true; });
     }
 
     function mountGroupedVisualLightbox(sourceVisual, sourceCard, focusNode) {
@@ -4710,7 +3786,7 @@
       }
 
       pauseLightboxVideos();
-      lastFocus = document.activeElement;
+      lastFocus = sourceCard;
       applyGroupedVisual();
       trackGroupedView('open');
       revealLightbox();
@@ -4801,17 +3877,11 @@
         video.defaultMuted = true;
         bindMediaReadyState(video);
 
-        function startPlayback() {
-          if (!video.paused && !video.ended) return;
-          video.play().catch(function() {});
+        if (video.paused || video.ended) {
+          video.play().catch(function(error) {
+            if (error.name === 'NotAllowedError') video.controls = true;
+          });
         }
-
-        if (video.readyState >= 2) {
-          startPlayback();
-          return;
-        }
-
-        video.addEventListener('canplay', startPlayback, { once: true });
       };
 
       if (delayMs > 0) {
@@ -4922,11 +3992,20 @@
       return true;
     }
 
-    function closeLightbox() {
+    function closeLightbox(fromHistory) {
       if (!isLightboxCurrentlyOpen()) return;
+      var url = new URL(location.href);
+      if (!fromHistory && url.searchParams.has('project') && lightbox.classList.contains('has-project-sheet')) {
+        if (history.state && history.state.portfolioSheet) history.back();
+        else {
+          url.searchParams.delete('project');
+          history.replaceState(history.state, '', url);
+        }
+      }
       clearTimeout(lightboxContentSwitchTimer);
       hideProjectNavPill();
       lightbox.classList.remove('is-open');
+      releaseSheetDrag();
 
       function finishClose() {
         if (isLightboxCurrentlyOpen()) return;
@@ -4943,6 +4022,7 @@
         track.innerHTML = '';
         activeLightboxItemIndex = 0;
         document.documentElement.classList.remove('is-asset-lightbox-open');
+        pageContent.forEach(function(el) { el.inert = false; });
         if (lastFocus && typeof lastFocus.focus === 'function') {
           lastFocus.focus({ preventScroll: true });
         }
@@ -5003,6 +4083,7 @@
           video.setAttribute('playsinline', '');
           video.setAttribute('disablepictureinpicture', '');
           video.setAttribute('aria-label', item.label);
+          if (item.poster) video.poster = item.poster;
           bindLightboxVideoLoop(video);
           figure.appendChild(video);
           video.src = item.src;
@@ -5079,6 +4160,7 @@
           updateWorkLightboxSwitcher(sourceCard);
         } else {
           hideWorkLightboxSwitcher();
+          if (sourceCard) updateProjectSheet(sourceCard);
         }
       }
 
@@ -5091,40 +4173,11 @@
       }
 
       pauseLightboxVideos();
-      lastFocus = document.activeElement;
+      lastFocus = sourceCard ? sourceCard.querySelector('.side-project-open') || sourceCard : document.activeElement;
       applyItems();
       trackGalleryView('open');
 
       revealLightbox();
-    }
-
-    function resolveSourceSideProjectVideoTrigger(trigger) {
-      var slide = trigger.closest('.carousel-slide');
-      if (!slide || !slide.classList.contains('carousel-slide--clone')) return trigger;
-
-      var card = slide.querySelector('.side-project-card');
-      if (!card) return trigger;
-
-      var projectId = card.getAttribute('data-side-project');
-      var title = getCarouselCardTitle(card);
-      var carousel = slide.closest('.carousel');
-      if (!carousel) return trigger;
-
-      var sourceSlides = carousel.querySelectorAll('.carousel-slide:not(.carousel-slide--clone)');
-      var i = sourceSlides.length;
-      while (i--) {
-        var sourceCard = sourceSlides[i].querySelector('.side-project-card');
-        if (!sourceCard) continue;
-        if (projectId && sourceCard.getAttribute('data-side-project') !== projectId) continue;
-        if (!projectId) {
-          var sourceTitle = getCarouselCardTitle(sourceCard);
-          if (sourceTitle !== title) continue;
-        }
-        var sourceTrigger = sourceCard.querySelector('.side-project-video-trigger');
-        if (sourceTrigger) return sourceTrigger;
-      }
-
-      return trigger;
     }
 
     function openLightbox(stackEl, focusCard) {
@@ -5152,13 +4205,10 @@
       openLightboxWithItems(items, focusIndex, workCard);
     }
 
-    function openSideProjectVideo(trigger) {
-      var sourceTrigger = resolveSourceSideProjectVideoTrigger(trigger);
-      var video = sourceTrigger.querySelector('video');
-      var media = getMediaFromVideo(video);
-      if (!media) return;
-      var card = sourceTrigger.closest('.side-project-card');
-      openLightboxWithItems([media], 0, card);
+    function openSideProject(card) {
+      var visual = card.querySelector('.bento-card-visual');
+      var media = getMediaFromCard(visual.querySelector('.side-project-video-trigger') || visual);
+      if (media) openLightboxWithItems([media], 0, card);
     }
 
     function bindInteractiveStack(stackEl) {
@@ -5185,26 +4235,12 @@
 
     document.querySelectorAll('.card-stack--interactive').forEach(bindInteractiveStack);
 
-    function bindSideProjectVideoTrigger(trigger) {
-      if (trigger.dataset.sideProjectVideoBound === 'true') return;
-      trigger.dataset.sideProjectVideoBound = 'true';
-
-      trigger.addEventListener('mousedown', function(e) {
-        e.stopPropagation();
+    var sideProjectCards = Array.from(document.querySelectorAll('#sideProjectsCarousel .side-project-card'));
+    sideProjectCards.forEach(function(card) {
+      card.addEventListener('click', function(event) {
+        if (!event.target.closest('a')) openSideProject(card);
       });
-
-      function activate(e) {
-        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        e.stopPropagation();
-        openSideProjectVideo(trigger);
-      }
-
-      trigger.addEventListener('click', activate);
-      trigger.addEventListener('keydown', activate);
-    }
-
-    document.querySelectorAll('.side-project-video-trigger').forEach(bindSideProjectVideoTrigger);
+    });
 
     var workCarousel = document.getElementById('workCarousel');
     var workCardPointerStart = null;
@@ -5245,6 +4281,56 @@
       }, true);
     }
 
+    var handle = lightbox.querySelector('.project-sheet-handle');
+    var sheetDrag = null;
+    var ignoreHandleClick = false;
+
+    function releaseSheetDrag() {
+      if (!sheetDrag) return;
+      var pointerId = sheetDrag.id;
+      sheetDrag = null;
+      lightbox.classList.remove('is-dragging-sheet');
+      lightbox.style.removeProperty('--sheet-drag');
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+    }
+
+    handle.addEventListener('pointerdown', function(e) {
+      if (sheetDrag || !e.isPrimary || e.button !== 0 || !isLightboxCurrentlyOpen()) return;
+      ignoreHandleClick = false;
+      sheetDrag = { id: e.pointerId, startY: e.clientY };
+      handle.setPointerCapture(e.pointerId);
+    });
+
+    handle.addEventListener('pointermove', function(e) {
+      if (!sheetDrag || sheetDrag.id !== e.pointerId) return;
+      var dy = e.clientY - sheetDrag.startY;
+      if (Math.abs(dy) < 5 && !ignoreHandleClick) return;
+      ignoreHandleClick = true;
+      lightbox.classList.add('is-dragging-sheet');
+      lightbox.style.setProperty('--sheet-drag', Math.max(0, dy) + 'px');
+    });
+
+    handle.addEventListener('pointerup', function(e) {
+      if (!sheetDrag || sheetDrag.id !== e.pointerId) return;
+      var dismiss = e.clientY - sheetDrag.startY >= Math.min(96, dialog.clientHeight * 0.17);
+      if (dismiss) {
+        ignoreHandleClick = true;
+        closeLightbox();
+      } else {
+        releaseSheetDrag();
+      }
+    });
+
+    function cancelSheetDrag(e) {
+      if (sheetDrag && sheetDrag.id === e.pointerId) releaseSheetDrag();
+    }
+    handle.addEventListener('pointercancel', cancelSheetDrag);
+    handle.addEventListener('lostpointercapture', cancelSheetDrag);
+    handle.addEventListener('click', function(e) {
+      if (!ignoreHandleClick || e.detail === 0) closeLightbox();
+      ignoreHandleClick = false;
+    });
+
     closeBtn.addEventListener('click', function(e) {
       e.preventDefault();
       closeLightbox();
@@ -5279,5 +4365,20 @@
     initWorkLightboxSwitcher();
     ensureProjectNavPillHost();
     initProjectNavZones();
+
+    function readProjectLocation() {
+      var id = new URL(location.href).searchParams.get('project');
+      var card = workCarouselCards.concat(sideProjectCards).find(function(candidate) { return getCarouselCardId(candidate) === id; });
+      if (card) {
+        if (card.classList.contains('side-project-card')) openSideProject(card);
+        else if (isLightboxCurrentlyOpen()) switchWorkLightboxToCard(card);
+        else openWorkVisualLightbox(card.querySelector('.bento-card-visual'), card);
+      } else if (isLightboxCurrentlyOpen() && lightbox.classList.contains('has-project-sheet')) {
+        closeLightbox(true);
+      }
+    }
+
+    window.addEventListener('popstate', readProjectLocation);
+    readProjectLocation();
   })();
 })();
