@@ -957,6 +957,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   width: 100%;
   min-width: 0;
   transform-origin: left center;
+  transform: translateZ(0);
 }
 
 .project-card-plane > .bento-card {
@@ -2262,14 +2263,14 @@ body.brand-active .carousel-slide .side-project-card .side-project-link {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
 }
 
+#workCarousel .bento-card-stats strong {
+  font-size: calc(1.5rem / var(--project-scale));
+}
+
 #workCarousel .bento-card-stats span,
 #sideProjectsCarousel :is(.side-project-link, .side-project-read-more) {
   font-size: calc(0.875rem / var(--project-scale));
   line-height: 1.35;
-}
-
-#workCarousel .bento-card-stats strong {
-  font-size: calc(1.5rem / var(--project-scale));
 }
 
 .carousel-slide .side-project-card .bento-card-visual {
@@ -2740,15 +2741,23 @@ html[data-theme="dark"] .timeline-logo--meta {
   gap: clamp(var(--space-md), 3vw, var(--space-lg));
 }
 
+@font-face {
+  font-family: "ReserveSaans";
+  src: url("assets/fonts/ReserveSaans-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .footer-copyright {
   margin: 0;
   align-self: center;
   display: inline-block;
   width: auto;
   max-width: none;
-  font-family: "SF Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: "ReserveSaans", "SF Pro", -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 4rem;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 0.88;
   letter-spacing: -0.045em;
   color: var(--text-primary);
@@ -3323,6 +3332,15 @@ html:not(.blurb-reveal-done) .section-rail {
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.07);
 }
 
+:is(#fabNav, #assetLightboxWorkSwitcher) {
+  --fab-nav-surface: #18181a;
+  --fab-nav-border: rgba(255, 255, 255, 0.16);
+  --fab-nav-link: #e5e5e7;
+  --fab-nav-link-hover: #fff;
+  --fab-nav-active-bg: #454549;
+  --fab-nav-active-text: #fff;
+}
+
 .fab-nav__track {
   position: relative;
   display: inline-flex;
@@ -3342,6 +3360,11 @@ html:not(.blurb-reveal-done) .section-rail {
     background 0.4s ease,
     border-color 0.4s ease,
     box-shadow 0.4s ease;
+}
+
+:is(#fabNav, #assetLightboxWorkSwitcher) .fab-nav__track {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .fab-nav__indicator {
@@ -4181,6 +4204,7 @@ html.blurb-reveal-done .fab:not(.fab-hidden):not(.fab-suspended-by-call) {
     font-size: clamp(1.4rem, 10cqi, 2.75rem);
   }
 
+  #workCarousel .bento-card-stats,
   :is(#workCarousel, #sideProjectsCarousel) .bento-card-desc {
     display: none;
   }
@@ -4728,66 +4752,6 @@ body,
     color 0.4s ease;
 }
 
-.hero-sky {
-  position: absolute;
-  inset: 0 calc(-1 * var(--page-gutter));
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  background: linear-gradient(155deg, #8fc8eb, #acd9f2 58%, var(--bg-primary));
-  mask-image: linear-gradient(to bottom, black 55%, rgb(0 0 0 / 85%) 65%,
-    rgb(0 0 0 / 50%) 76%, rgb(0 0 0 / 15%) 87%, transparent 98%);
-}
-
-.hero-sunlight {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 76%;
-  background:
-    radial-gradient(ellipse at 102% -3%, #fff9e4 0%, rgb(255 231 170 / 65%) 18%, transparent 54%),
-    conic-gradient(at 102% -3%, transparent 186deg, rgb(255 242 205 / 48%) 199deg,
-      transparent 209deg, rgb(255 246 219 / 62%) 224deg, transparent 233deg,
-      rgb(255 237 194 / 40%) 249deg, transparent 260deg);
-  mask-image: radial-gradient(ellipse farthest-corner at 102% -3%, black 15%, transparent 76%);
-}
-
-.hero-sky::before,
-.hero-sky::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 0 auto 0 0;
-  width: 200%;
-  background-color: #fff;
-  mask: url("assets/hero-clouds.webp") repeat-x left center / 50% 100%;
-  animation: hero-cloud-drift 19.5s linear infinite;
-}
-
-.hero-sky::before {
-  opacity: 0.54;
-  mask-position: 30% center;
-  animation-duration: 29.25s;
-  animation-delay: -9.25s;
-}
-
-.hero-sky::after {
-  inset-block: -16% -5%;
-  width: 250%;
-  opacity: 0.88;
-  animation-delay: -3s;
-}
-
-@keyframes hero-cloud-drift {
-  to { transform: translateX(-50%); }
-}
-
-body.brand-active .hero-sky { visibility: hidden; }
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-sky::before,
-  .hero-sky::after { animation-play-state: paused; }
-}
-
 html.blurb-reveal-done .intro-screen {
   min-height: calc(100svh - var(--work-peek)) !important;
 }
@@ -4902,7 +4866,8 @@ html.blurb-reveal-done .intro-screen {
   visibility: hidden;
   opacity: 0;
   transition: opacity var(--transition-base), visibility var(--transition-base);
-  --blur-direction: to top;
+  /* Fade the cards behind the fixed nav without sampling the scrolling layer. */
+  background: linear-gradient(to top, var(--bg-primary), color-mix(in srgb, var(--bg-primary) 62%, transparent) 32%, transparent 100%);
 }
 
 html.blurb-reveal-done #fabNav[aria-hidden="false"]:not([inert]) + .bottom-nav-backdrop {
@@ -4922,8 +4887,7 @@ html.blurb-reveal-done #fabNav[aria-hidden="false"]:not([inert]) + .bottom-nav-b
   pointer-events: none;
 }
 
-.site-header::before,
-.bottom-nav-backdrop {
+.site-header::before {
   background: linear-gradient(
     var(--blur-direction, to bottom),
     rgba(255, 255, 255, 0.1) 0%,
@@ -4942,8 +4906,7 @@ html.blurb-reveal-done #fabNav[aria-hidden="false"]:not([inert]) + .bottom-nav-b
   backface-visibility: hidden;
 }
 
-.site-header::before,
-.bottom-nav-backdrop {
+.site-header::before {
   mask-image: linear-gradient(var(--blur-direction, to bottom), #000 0%, #000 28%, rgba(0, 0, 0, 0.7) 55%, rgba(0, 0, 0, 0.25) 78%, transparent 100%);
   -webkit-mask-image: linear-gradient(var(--blur-direction, to bottom), #000 0%, #000 28%, rgba(0, 0, 0, 0.7) 55%, rgba(0, 0, 0, 0.25) 78%, transparent 100%);
 }
@@ -4953,8 +4916,7 @@ html.blurb-reveal-done #fabNav[aria-hidden="false"]:not([inert]) + .bottom-nav-b
 }
 
 @media (max-width: 768px) {
-  .site-header::before,
-  .bottom-nav-backdrop {
+  .site-header::before {
     -webkit-backdrop-filter: blur(12px) saturate(1.15);
     backdrop-filter: blur(12px) saturate(1.15);
     background: linear-gradient(
@@ -5354,7 +5316,12 @@ html.is-asset-lightbox-open {
   backface-visibility: hidden;
 }
 
+.asset-lightbox-item--video.asset-lightbox-item--featured {
+  overflow: hidden;
+}
+
 .asset-lightbox-item--video.asset-lightbox-item--featured video {
+  border-radius: inherit;
   max-width: min(88vw, 960px);
   max-height: min(82vh, 820px);
 }
@@ -6138,6 +6105,10 @@ html.is-asset-lightbox-open {
   overscroll-behavior: contain;
 }
 
+.has-project-sheet .project-sheet-body > .asset-lightbox-scroller {
+  margin-block: clamp(16px, 3vh, 36px);
+}
+
 .project-sheet-summary {
   width: min(100% - 3rem, 42rem);
   margin: 1.5rem auto 0;
@@ -6167,14 +6138,13 @@ html.is-asset-lightbox-open {
 }
 
 .has-project-sheet .asset-lightbox-work-switcher {
-  position: relative;
-  bottom: auto;
-  left: auto;
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
   max-width: calc(100% - 24px);
-  transform: none;
-  align-self: center;
-  flex: 0 0 auto;
-  margin: 8px 0 max(12px, env(safe-area-inset-bottom));
+}
+
+.has-project-sheet.has-work-switcher .project-sheet-body {
+  padding-bottom: calc(3.5rem + max(12px, env(safe-area-inset-bottom)));
 }
 
 .case-study-button { margin-top: 1rem; }

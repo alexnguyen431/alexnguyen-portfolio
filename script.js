@@ -592,8 +592,8 @@
   function getCarouselCardFromPoint(carouselEl, x, y) {
     if (!carouselEl || x == null || y == null) return null;
     var elements = document.elementsFromPoint(x, y);
-    var i = elements.length;
-    while (i--) {
+    // Overlapping cards are returned front to back, in their painted order.
+    for (var i = 0; i < elements.length; i++) {
       var card = elements[i].closest('.carousel-slide .bento-card, .carousel-slide .side-project-card');
       if (card && carouselEl.contains(card)) return card;
     }
@@ -710,7 +710,7 @@
 
     function setActiveCard(card, force) {
       if (!force && card && !pointerHoverIntent.allow()) return;
-      if (!force && card === activeCard) return;
+      if (card === activeCard) return;
 
       var previousCard = activeCard;
 
@@ -821,6 +821,10 @@
 
     vpEl._forceCarouselHoverSync = syncCarouselHover;
     vpEl._clearCarouselHover = clearHoverOnly;
+    vpEl.addEventListener('scroll', function() {
+      brandIntentCard = null;
+      pointerHoverIntent.suppress();
+    }, { passive: true });
     vpEl._scheduleCarouselHoverSync = scheduleCarouselHoverSync;
     vpEl._applyCurrentSlideHover = syncCarouselHover;
   }
