@@ -4708,6 +4708,8 @@ body,
 }
 
 .intro-screen {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   max-width: none;
   margin-left: 0;
@@ -4724,6 +4726,66 @@ body,
   transition:
     background 0.4s ease,
     color 0.4s ease;
+}
+
+.hero-sky {
+  position: absolute;
+  inset: 0 calc(-1 * var(--page-gutter));
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(155deg, #8fc8eb, #acd9f2 58%, var(--bg-primary));
+  mask-image: linear-gradient(to bottom, black 55%, rgb(0 0 0 / 85%) 65%,
+    rgb(0 0 0 / 50%) 76%, rgb(0 0 0 / 15%) 87%, transparent 98%);
+}
+
+.hero-sunlight {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 76%;
+  background:
+    radial-gradient(ellipse at 102% -3%, #fff9e4 0%, rgb(255 231 170 / 65%) 18%, transparent 54%),
+    conic-gradient(at 102% -3%, transparent 186deg, rgb(255 242 205 / 48%) 199deg,
+      transparent 209deg, rgb(255 246 219 / 62%) 224deg, transparent 233deg,
+      rgb(255 237 194 / 40%) 249deg, transparent 260deg);
+  mask-image: radial-gradient(ellipse farthest-corner at 102% -3%, black 15%, transparent 76%);
+}
+
+.hero-sky::before,
+.hero-sky::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 200%;
+  background-color: #fff;
+  mask: url("assets/hero-clouds.webp") repeat-x left center / 50% 100%;
+  animation: hero-cloud-drift 19.5s linear infinite;
+}
+
+.hero-sky::before {
+  opacity: 0.54;
+  mask-position: 30% center;
+  animation-duration: 29.25s;
+  animation-delay: -9.25s;
+}
+
+.hero-sky::after {
+  inset-block: -16% -5%;
+  width: 250%;
+  opacity: 0.88;
+  animation-delay: -3s;
+}
+
+@keyframes hero-cloud-drift {
+  to { transform: translateX(-50%); }
+}
+
+body.brand-active .hero-sky { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-sky::before,
+  .hero-sky::after { animation-play-state: paused; }
 }
 
 html.blurb-reveal-done .intro-screen {
@@ -6022,7 +6084,7 @@ html.is-asset-lightbox-open {
 
 .has-project-sheet .asset-lightbox-panel {
   max-width: 1440px;
-  background: var(--bg-primary);
+  background: var(--bg-card);
   color: var(--text-primary);
   border-radius: clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px) 0 0;
   box-shadow: 0 -8px 48px rgb(0 0 0 / 12%);
