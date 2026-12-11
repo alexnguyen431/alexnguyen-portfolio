@@ -4075,27 +4075,6 @@
     var projectNavSupportsHover = window.matchMedia('(hover: hover)').matches;
     var projectNavPillHost = null;
     var projectNavPillAnchor = null;
-    var lightboxScrollLockY = 0;
-
-    function lockLightboxPageScroll() {
-      lightboxScrollLockY = window.scrollY || window.pageYOffset || 0;
-      document.documentElement.classList.add('is-asset-lightbox-open');
-      body.style.position = 'fixed';
-      body.style.top = (-lightboxScrollLockY) + 'px';
-      body.style.left = '0';
-      body.style.right = '0';
-      body.style.width = '100%';
-    }
-
-    function unlockLightboxPageScroll() {
-      document.documentElement.classList.remove('is-asset-lightbox-open');
-      body.style.position = '';
-      body.style.top = '';
-      body.style.left = '';
-      body.style.right = '';
-      body.style.width = '';
-      window.scrollTo(0, lightboxScrollLockY);
-    }
 
     function ensureProjectNavPillHost() {
       if (projectNavPillHost) return;
@@ -4414,6 +4393,7 @@
         applyContent();
         requestAnimationFrame(function() {
           requestAnimationFrame(function() {
+            if (!isLightboxCurrentlyOpen()) return;
             track.classList.remove('is-fading-out');
             deferLightboxPlayback = false;
             isLightboxContentSwitching = false;
@@ -4426,7 +4406,7 @@
     }
 
     function switchWorkLightboxToCard(sourceCard) {
-      if (!sourceCard || isLightboxContentSwitching) return;
+      if (!sourceCard || !isLightboxCurrentlyOpen() || isLightboxContentSwitching) return;
 
       var sourceVisual = sourceCard.querySelector('.bento-card-visual');
       if (!sourceVisual) return;
@@ -4671,25 +4651,16 @@
       });
     }
 
-    function revealGroupedLightbox(focusVideo, figure) {
+    function revealLightbox() {
+      document.documentElement.classList.add('is-asset-lightbox-open');
       lightbox.hidden = false;
       lightbox.setAttribute('aria-hidden', 'false');
-      lockLightboxPageScroll();
-      requestAnimationFrame(function() {
-        ensureProjectNavPillPortaled();
-        lightbox.classList.add('is-open');
-        syncProjectNavZones();
-      });
-
-      if (figure) {
-        figure.querySelectorAll('video').forEach(function(video) {
-          requestLightboxPlayback(video, 0);
-        });
-      } else if (focusVideo) {
-        requestLightboxPlayback(focusVideo, 0);
-      }
-
-      closeBtn.focus();
+      ensureProjectNavPillPortaled();
+      // Resolve the transparent starting style before beginning the fade.
+      lightbox.getBoundingClientRect();
+      lightbox.classList.add('is-open');
+      syncProjectNavZones();
+      closeBtn.focus({ preventScroll: true });
     }
 
     function mountGroupedVisualLightbox(sourceVisual, sourceCard, focusNode) {
@@ -4742,7 +4713,7 @@
       lastFocus = document.activeElement;
       applyGroupedVisual();
       trackGroupedView('open');
-      revealGroupedLightbox(null, track.querySelector('figure'));
+      revealLightbox();
     }
 
     function openBareWorkVisualLightbox(sourceCard, containers, focusNode) {
@@ -4883,7 +4854,7 @@
       return activeLightboxItemIndex;
     }
 
-    function focusLightboxItem(index) {
+    function focusLightboxItem(index, behavior) {
       var items = getLightboxItems();
       if (!items.length) return;
 
@@ -4892,7 +4863,7 @@
       var item = items[index];
 
       item.scrollIntoView({
-        behavior: lightboxReduceMotion ? 'auto' : 'smooth',
+        behavior: behavior || (lightboxReduceMotion ? 'instant' : 'smooth'),
         inline: 'center',
         block: 'nearest'
       });
@@ -4952,34 +4923,37 @@
     }
 
     function closeLightbox() {
-      if (lightbox.hidden) return;
-      pauseLightboxVideos();
+      if (!isLightboxCurrentlyOpen()) return;
       clearTimeout(lightboxContentSwitchTimer);
-      isLightboxContentSwitching = false;
-      deferLightboxPlayback = false;
-      pendingLightboxPlayback = [];
-      track.classList.remove('is-fading-out');
-      hideWorkLightboxSwitcher();
-      syncProjectNavZones();
       hideProjectNavPill();
-      restoreProjectNavPillHome();
-      scroller.classList.remove('is-content-overflowing');
       lightbox.classList.remove('is-open');
-      lightbox.setAttribute('aria-hidden', 'true');
-      unlockLightboxPageScroll();
-      track.innerHTML = '';
-      activeLightboxItemIndex = 0;
 
-      window.setTimeout(function() {
-        if (!lightbox.classList.contains('is-open')) {
-          lightbox.hidden = true;
+      function finishClose() {
+        if (isLightboxCurrentlyOpen()) return;
+        lightbox.hidden = true;
+        lightbox.setAttribute('aria-hidden', 'true');
+        pauseLightboxVideos();
+        isLightboxContentSwitching = false;
+        deferLightboxPlayback = false;
+        pendingLightboxPlayback = [];
+        track.classList.remove('is-fading-out');
+        hideWorkLightboxSwitcher();
+        restoreProjectNavPillHome();
+        scroller.classList.remove('is-content-overflowing');
+        track.innerHTML = '';
+        activeLightboxItemIndex = 0;
+        document.documentElement.classList.remove('is-asset-lightbox-open');
+        if (lastFocus && typeof lastFocus.focus === 'function') {
+          lastFocus.focus({ preventScroll: true });
         }
-      }, 320);
-
-      if (lastFocus && typeof lastFocus.focus === 'function') {
-        lastFocus.focus();
+        lastFocus = null;
       }
-      lastFocus = null;
+
+      var fade = lightbox.getAnimations().find(function(animation) {
+        return animation.transitionProperty === 'opacity';
+      });
+      if (fade) fade.finished.then(finishClose, finishClose);
+      else finishClose();
     }
 
     function resolveSourceStack(stackEl) {
@@ -5071,7 +5045,7 @@
 
       if (items.length > 1) {
         requestAnimationFrame(function() {
-          focusLightboxItem(activeLightboxItemIndex);
+          focusLightboxItem(activeLightboxItemIndex, 'instant');
         });
       }
     }
@@ -5121,16 +5095,7 @@
       applyItems();
       trackGalleryView('open');
 
-      lightbox.hidden = false;
-      lightbox.setAttribute('aria-hidden', 'false');
-      lockLightboxPageScroll();
-      requestAnimationFrame(function() {
-        ensureProjectNavPillPortaled();
-        lightbox.classList.add('is-open');
-        syncProjectNavZones();
-      });
-
-      closeBtn.focus();
+      revealLightbox();
     }
 
     function resolveSourceSideProjectVideoTrigger(trigger) {
