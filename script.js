@@ -1350,6 +1350,7 @@
       return nearest;
     }
 
+    const foldCards = window.matchMedia('(min-width: 769px) and (prefers-reduced-motion: no-preference)');
     const planes = slides.map(slide => slide.querySelector('.project-card-plane'));
     let frame = 0;
 
@@ -1361,6 +1362,13 @@
         buttons[current].setAttribute('aria-current', 'false');
         current = nearest;
         buttons[current].setAttribute('aria-current', 'true');
+      }
+
+      if (!foldCards.matches) {
+        for (const plane of planes) {
+          if (plane.style.transform) plane.style.removeProperty('transform');
+        }
+        return;
       }
 
       // The slide remains the native snap target. Only its artwork folds, so the
@@ -1381,7 +1389,7 @@
 
       planes.forEach(function(plane, index) {
         const distance = left - index * stride;
-        if (distance <= 0 || reducedMotion.matches) {
+        if (distance <= 0) {
           if (plane.style.transform) plane.style.removeProperty('transform');
           return;
         }
@@ -1403,7 +1411,7 @@
 
     viewport.addEventListener('scroll', scheduleRender, { passive: true });
     new ResizeObserver(scheduleRender).observe(viewport);
-    reducedMotion.addEventListener('change', scheduleRender);
+    foldCards.addEventListener('change', scheduleRender);
     scheduleRender();
 
     carousel.parentElement.addEventListener('keydown', function(event) {
