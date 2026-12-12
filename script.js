@@ -2,26 +2,40 @@
   const root = document.documentElement;
   const body = document.body;
   const toggle = document.getElementById('themeToggle');
-  const stored = localStorage.getItem('theme');
-  const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+  // The head script sets the initial theme before the first paint.
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  let followSystem = true;
+  try {
+    followSystem = !['dark', 'light'].includes(localStorage.getItem('theme'));
+  } catch (e) {}
 
-  if (stored === 'light' || stored === 'dark') {
-    root.setAttribute('data-theme', stored);
-  } else {
-    root.setAttribute('data-theme', prefersLight ? 'light' : 'dark');
-  }
-
-  /* Legacy Safari / some in-app browsers: MQL has addListener, not addEventListener — a throw here aborts the whole script (mobile intro never finishes). */
-  const colorSchemeMql = window.matchMedia('(prefers-color-scheme: light)');
-  function syncThemeFromSystem() {
-    if (localStorage.getItem('theme') !== 'light' && localStorage.getItem('theme') !== 'dark') {
-      root.setAttribute('data-theme', colorSchemeMql.matches ? 'light' : 'dark');
+  function setTheme(theme) {
+    if (body.classList.contains('brand-active')) clearBrandNow();
+    root.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     }
   }
-  if (typeof colorSchemeMql.addEventListener === 'function') {
-    colorSchemeMql.addEventListener('change', syncThemeFromSystem);
-  } else if (typeof colorSchemeMql.addListener === 'function') {
-    colorSchemeMql.addListener(syncThemeFromSystem);
+
+  function syncThemeFromSystem() {
+    if (followSystem) setTheme(systemTheme.matches ? 'dark' : 'light');
+  }
+
+  setTheme(root.getAttribute('data-theme'));
+  if (systemTheme.addEventListener) {
+    systemTheme.addEventListener('change', syncThemeFromSystem);
+  } else if (systemTheme.addListener) {
+    systemTheme.addListener(syncThemeFromSystem);
+  }
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      followSystem = false;
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      setTheme(next);
+      try { localStorage.setItem('theme', next); } catch (e) {}
+    });
   }
 
   function isLocalhost() {
@@ -122,7 +136,7 @@
     }, { passive: true });
   })();
 
-  /* ----- Main blurb word-by-word reveal (runs early so a later error never blocks transition to full site) ----- */
+  /* ----- Hero intro and transition to the rest of the site ----- */
   const mqMobileIntro = window.matchMedia('(max-width: 768px)');
   const reduceMotionIntro = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -130,7 +144,7 @@
     root.classList.add('mobile-intro-done');
     if (mqMobileIntro.matches) {
       // One targeted layout pass after the fade — not a synthetic resize, which
-      // fans out into carousel relayout, phone-scroll, footer fit, etc.
+      // fans out into carousel relayout and phone-scroll updates.
       setTimeout(runPostIntroLayoutPass, 1250);
       return;
     }
@@ -175,7 +189,7 @@
     }
 
     setTimeout(function() {
-      root.classList.add('blurb-reveal-done');
+      root.classList.add('blurb-reveal-done', 'site-reveal-animate');
       root.classList.remove('site-reveal-prep');
       // Dispatch synchronously so listeners settle the carousel (position +
       // equalized card heights) in this same frame, before the browser paints
@@ -189,197 +203,212 @@
     }, prepDuration);
   }
 
-  const blurbEl = document.querySelector('.main-blurb');
-  const availabilityEl = document.querySelector('.main-blurb-availability');
-  const availabilityTextEl = availabilityEl ? availabilityEl.querySelector('.main-blurb-availability-text') : null;
-  if (blurbEl) {
-    const source = blurbEl.innerHTML;
-    const availabilitySource = availabilityTextEl ? availabilityTextEl.innerHTML || '' : '';
-    const WORD_DELAY = 132;
-    const AVAILABILITY_DELAY = 112;
-
-    function buildRevealWords(targetEl, sourceMarkup) {
-      if (!targetEl) return [];
-
-      targetEl.innerHTML = '';
-      const template = document.createElement('template');
-      template.innerHTML = sourceMarkup;
-      const words = [];
-      let pendingSpace = false;
-
-      function appendPendingSpace() {
-        if (!pendingSpace) return;
-        if (targetEl.lastChild && targetEl.lastChild.nodeName !== 'BR') {
-          targetEl.appendChild(document.createTextNode(' '));
-        }
-        pendingSpace = false;
-      }
-
-      function appendRevealWord(text) {
-        if (!text) return;
-        appendPendingSpace();
-        const wordEl = document.createElement('span');
-        wordEl.className = 'reveal-word';
-        wordEl.textContent = text;
-        targetEl.appendChild(wordEl);
-        words.push(wordEl);
-      }
-
-      function processNode(node) {
-        if (node.nodeType === Node.TEXT_NODE) {
-          const segments = node.textContent.split(/(\s+)/);
-          segments.forEach(function(segment) {
-            if (!segment) return;
-            if (/^\s+$/.test(segment)) {
-              pendingSpace = !!targetEl.lastChild && targetEl.lastChild.nodeName !== 'BR';
-              return;
-            }
-            appendRevealWord(segment);
-          });
-          return;
-        }
-
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-        if (node.tagName === 'BR') {
-          pendingSpace = false;
-          targetEl.appendChild(document.createElement('br'));
-          return;
-        }
-
-        if (node.classList.contains('main-blurb-break')) {
-          pendingSpace = false;
-          targetEl.appendChild(node.cloneNode(true));
-          return;
-        }
-
-        if (node.classList.contains('blurb-name-cursor')) {
-          appendPendingSpace();
-          const nameEl = node.cloneNode(true);
-          nameEl.classList.add('reveal-word');
-          targetEl.appendChild(nameEl);
-          words.push(nameEl);
-          return;
-        }
-
-        if (node.classList.contains('blurb-wave')) {
-          appendPendingSpace();
-          const waveEl = node.cloneNode(true);
-          waveEl.classList.add('reveal-word');
-          targetEl.appendChild(waveEl);
-          words.push(waveEl);
-          return;
-        }
-
-        if (node.classList.contains('blurb-brand-word')) {
-          appendPendingSpace();
-          const brandEl = node.cloneNode(true);
-          brandEl.classList.add('reveal-word');
-          targetEl.appendChild(brandEl);
-          words.push(brandEl);
-          return;
-        }
-
-        if (node.classList.contains('main-blurb-availability-contact')) {
-          appendPendingSpace();
-          const contactEl = node.cloneNode(true);
-          contactEl.classList.add('reveal-word');
-          targetEl.appendChild(contactEl);
-          words.push(contactEl);
-          return;
-        }
-
-        Array.from(node.childNodes).forEach(processNode);
-      }
-
-      Array.from(template.content.childNodes).forEach(processNode);
-
-      return words;
+  // The name opens horizontally on desktop and vertically on mobile.
+  function playHeroIntro() {
+    const name = document.querySelector('.hero-name');
+    const copy = document.querySelector('.main-blurb');
+    if (!name || !copy || reduceMotionIntro || !name.animate) {
+      root.classList.remove('hero-pending');
+      finishBlurbReveal();
+      return;
     }
 
-    function revealWords(wordEls, delay, onComplete, onWordVisible) {
-      if (!wordEls.length) {
-        if (onComplete) onComplete();
-        return;
-      }
-
-      var wordIndex = 0;
-
-      function revealNextWord() {
-        if (wordIndex >= wordEls.length) {
-          if (onComplete) onComplete();
-          return;
-        }
-
-        var currentWordIndex = wordIndex;
-        var currentWord = wordEls[currentWordIndex];
-        requestAnimationFrame(function() {
-          currentWord.classList.add('is-visible');
-          currentWord.addEventListener('transitionend', function onRevealWordSettled(e) {
-            if (e.target !== currentWord) return;
-            if (e.propertyName !== 'opacity' && e.propertyName !== 'transform') return;
-            currentWord.removeEventListener('transitionend', onRevealWordSettled);
-            currentWord.classList.add('is-settled');
-          });
-          if (onWordVisible) onWordVisible(currentWord, currentWordIndex);
-        });
-
-        wordIndex += 1;
-        setTimeout(revealNextWord, delay);
-      }
-
-      revealNextWord();
-    }
-
-    const blurbWords = buildRevealWords(blurbEl, source);
-    const availabilityWords = availabilityTextEl ? buildRevealWords(availabilityTextEl, availabilitySource) : [];
-
-    if (availabilityEl) {
-      availabilityEl.classList.remove('is-revealing');
-      availabilityEl.classList.remove('is-visible');
-    }
-    blurbEl.classList.remove('main-blurb--loading');
-    blurbEl.classList.add('main-blurb--revealing');
-
-    function scheduleSiteReveal() {
-      blurbEl.classList.remove('main-blurb--revealing');
-      var contentPause = reduceMotionIntro ? 0 : (mqMobileIntro.matches ? 160 : 280);
-      setTimeout(finishBlurbReveal, contentPause);
-    }
-
-    function revealAvailability() {
-      if (!availabilityEl || !availabilityTextEl || !availabilitySource) {
-        scheduleSiteReveal();
-        return;
-      }
-
-      availabilityEl.classList.add('is-revealing');
-      revealWords(
-        availabilityWords,
-        AVAILABILITY_DELAY,
-        function() {
-          availabilityEl.classList.add('is-visible');
-          scheduleSiteReveal();
-        }
-      );
-    }
-
-    revealWords(blurbWords, WORD_DELAY, function() {
-      setTimeout(revealAvailability, 120);
+    const words = Array.from(name.children);
+    const joined = words.map(word => word.getBoundingClientRect());
+    root.classList.remove('hero-pending');
+    const split = words.map(word => word.getBoundingClientRect());
+    const animations = words.map((word, index) => {
+      const dx = joined[index].left - split[index].left;
+      const dy = joined[index].top - split[index].top;
+      return word.animate([
+        { transform: 'translate(' + dx + 'px, ' + dy + 'px)' },
+        { transform: 'translate(0, 0)' }
+      ], {
+        delay: 650, duration: 1050, easing: 'cubic-bezier(.76, 0, .16, 1)', fill: 'backwards'
+      });
     });
+
+    name.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 450, easing: 'ease-out'
+    });
+    const header = document.querySelector('.site-header:not([hidden])');
+    if (header) {
+      header.animate([
+        { opacity: 0, visibility: 'hidden' },
+        { opacity: 1, visibility: 'visible' }
+      ], { delay: 1750, duration: 500, easing: 'ease-out', fill: 'backwards' });
+    }
+
+    copy.inert = true;
+    Array.from(copy.children).forEach((line, index) => {
+      animations.push(line.animate([
+        { opacity: 0, transform: 'translateY(12px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], {
+        delay: 1280 + index * 110, duration: 540,
+        easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards'
+      }));
+    });
+
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      copy.inert = false;
+      finishBlurbReveal();
+    });
+  }
+
+  // Use the actual name widths for the split without blocking on a slow font.
+  if (!reduceMotionIntro && document.fonts && document.fonts.load) {
+    Promise.race([
+      document.fonts.load('400 1em Sfizia', 'Alex Nguyen').catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, 400))
+    ]).then(() => requestAnimationFrame(playHeroIntro));
   } else {
-    finishBlurbReveal();
+    requestAnimationFrame(playHeroIntro);
   }
 
-  if (toggle) {
-    toggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const current = root.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      localStorage.setItem('theme', next);
-    });
+  // Occasional daytime visitors. Keep the flight paths in the gaps between
+  // the type, even when the name splits vertically or the copy wraps.
+  function initHeroFlights() {
+    const sky = document.querySelector('.hero-wildlife');
+    if (!sky || !sky.animate || !window.IntersectionObserver) return;
+    const bird = sky.querySelector('.sky-bird');
+    const bee = sky.querySelector('.sky-bee');
+    const name = document.querySelector('.hero-name');
+    const copy = document.querySelector('.main-blurb');
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    let inView = false;
+    let next = bird;
+    let timer;
+    let flight;
+    const joints = [];
+
+    // One articulated swallow for the entire visit. Measure time from contact
+    // so both the incoming and outgoing strokes meet the same resting pose.
+    function animateSwallow(duration, departing) {
+      const beats = Math.round(duration / 225);
+      const samples = beats * 12;
+      const ease = value => {
+        const t = Math.min(1, value);
+        return t * t * (3 - 2 * t);
+      };
+      function joint(selector, pose) {
+        const frames = Array.from({ length: samples + 1 }, (_, i) => {
+          const u = departing ? i / samples : 1 - i / samples;
+          return { transform: pose(u * duration, u * beats * 2 * Math.PI) };
+        });
+        joints.push(bird.querySelector(selector).animate(frames, { duration }));
+      }
+
+      // Raise the chest and lower the tail as the feet extend toward the serif.
+      joint('.swallow-body', ms => 'rotate(' + 29 * ease(ms / 430) + 'deg)');
+      joint('.swallow-head', ms => 'rotate(' + -26 * ease(ms / 430) + 'deg)');
+      joint('.swallow-feet', ms => {
+        const tuck = ease(ms / 310);
+        return 'rotate(' + 63 * tuck + 'deg) scaleY(' + (1 - 0.78 * tuck) + ')';
+      });
+      function stroke(ms, phase, lag) {
+        const spread = ease(ms / 110);
+        const beat = Math.sin(phase + lag);
+        const angle = spread * (5 + 46 * beat);
+        const reach = 1 - spread * (0.24 - 0.22 * beat * beat);
+        return 'rotate(' + angle + 'deg) scaleX(' + reach + ')';
+      }
+      joint('.swallow-wing', (ms, phase) => stroke(ms, phase, 0));
+      joint('.swallow-far-wing', (ms, phase) => stroke(ms, phase, 0.45));
+    }
+
+    function stop() {
+      clearTimeout(timer);
+      if (flight) flight.cancel();
+      joints.splice(0).forEach(animation => animation.cancel());
+      flight = null;
+      bird.classList.remove('is-flying', 'is-perched');
+      bee.classList.remove('is-flying', 'is-perched');
+    }
+
+    function sync() {
+      stop();
+      if (inView && !document.hidden && motion.matches && root.dataset.theme === 'light') {
+        timer = setTimeout(fly, 1600);
+      }
+    }
+
+    function fly() {
+      const visitor = next;
+      const buzzing = visitor === bee;
+      const bounds = sky.getBoundingClientRect();
+      const text = copy.getBoundingClientRect();
+      const first = name.firstElementChild;
+      const last = name.lastElementChild;
+      const stacked = first.getBoundingClientRect().bottom <= last.getBoundingClientRect().top;
+      const perch = (buzzing ? first : last).querySelector('.perch').getBoundingClientRect();
+      const x = perch.left - bounds.left;
+      const y = perch.top - bounds.top;
+
+      // On mobile the swallow crosses below the copy and the bee above Alex.
+      const ceiling = stacked && !buzzing ? text.bottom - bounds.top : 0;
+      const floor = stacked ? y : Math.min(y, text.top - bounds.top);
+      const clearance = buzzing ? 23 : 36;
+      const lane = Math.min(y - 6, ceiling + clearance + Math.max(0, floor - ceiling - clearance) * 0.47);
+      const amplitude = Math.min(buzzing ? 16 : 28, Math.max(0, lane - ceiling - clearance) * 0.7);
+      const phase = Math.random() * Math.PI * 2;
+      const start = buzzing ? bounds.width + 48 : -48;
+      const end = bounds.width - start;
+
+      function leg(departing, done) {
+        const distance = Math.abs((departing ? end : start) - x);
+        const duration = Math.min(6500, (buzzing ? 1550 : 950) + distance * (buzzing ? 3.6 : 2.7));
+        const frames = Array.from({ length: 81 }, (_, i) => {
+          // u is zero at the perch for both legs. Ease the horizontal speed
+          // to a stop there and lift away steeply before flying out of view.
+          const t = i / 80;
+          const u = departing ? t : 1 - t;
+          // Slow down horizontally before settling onto the letter.
+          const steep = !stacked && !departing;
+          const travel = Math.pow(u, 1.55) * (steep ? u * (2 - u) : 1);
+          const px = x + ((departing ? end : start) - x) * travel;
+          const lift = Math.min(1, u * (departing ? 1.65 : steep ? 4.5 : 2.65));
+          const blend = lift * lift * (3 - 2 * lift);
+          const angle = phase + t * Math.PI * (buzzing ? 5 : 2);
+          const wave = buzzing ? 0.7 * Math.sin(angle) + 0.3 * Math.sin(2.3 * angle) : Math.sin(angle);
+          const py = y + (lane + amplitude * wave - y) * blend;
+          const pitch = (departing ? -18 : buzzing ? 10 : 5) * Math.sin(lift * Math.PI);
+          const tilt = (buzzing ? -1 : 1) * (pitch + 6 * Math.cos(angle) * blend);
+          return { transform: 'translate(' + px + 'px,' + py + 'px) rotate(' + tilt + 'deg)' };
+        });
+        if (flight) flight.cancel();
+        flight = visitor.animate(frames, { duration, fill: 'forwards' });
+        if (!buzzing) animateSwallow(duration, departing);
+        flight.onfinish = done;
+      }
+
+      visitor.classList.add('is-flying');
+      leg(false, () => {
+        visitor.classList.add('is-perched');
+        timer = setTimeout(() => {
+          visitor.classList.remove('is-perched');
+          leg(true, () => {
+            stop();
+            next = buzzing ? bird : bee;
+            timer = setTimeout(fly, buzzing ? 16000 + Math.random() * 6000 : 1200);
+          });
+        }, buzzing ? 1350 : 2100);
+      });
+    }
+
+    new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio >= 0.35;
+      sync();
+    }, { threshold: 0.35 }).observe(sky);
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    document.addEventListener('visibilitychange', sync);
+    if (motion.addEventListener) motion.addEventListener('change', sync);
+    else motion.addListener(sync);
+    if (window.ResizeObserver) new ResizeObserver(sync).observe(sky);
   }
+
+  if (root.classList.contains('blurb-reveal-done')) initHeroFlights();
+  else window.addEventListener('blurb-reveal-complete', initHeroFlights, { once: true });
 
   const logoFlip = document.getElementById('logoFlip');
   if (logoFlip) {
@@ -395,6 +424,132 @@
       }
     });
   }
+
+  function initFooterGrass() {
+    const canvas = document.querySelector('.footer-grass');
+    const ctx = canvas?.getContext('2d');
+    if (!ctx) return;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = false;
+    let frame, lastPaint, width, height, undergrowth;
+    const blades = [];
+
+    function grow() {
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      // Work upward from the soil, in CSS pixels.
+      ctx.setTransform(scale, 0, 0, -scale, 0, canvas.height);
+      const dark = root.dataset.theme === 'dark';
+      const base = dark ? '#091622' : '#254e39';
+      undergrowth = ctx.createLinearGradient(0, 0, 0, height * 0.42);
+      undergrowth.addColorStop(0, base);
+      undergrowth.addColorStop(1, base + '00');
+      const tips = dark
+        ? ['#314361', '#415579', '#456b79', '#5e8e95', '#347473', '#397779', '#63978a', '#9bc0ad']
+        : ['#d6e2c4', '#becfa8', '#a3bc7e', '#c1ce87', '#88ad64', '#609453', '#96b956', '#c2cc66'];
+      const colors = tips.map((tip, i) => {
+        const gradient = ctx.createLinearGradient(0, 0, 0, height * (0.61 - 0.035 * i));
+        gradient.addColorStop(0, base);
+        gradient.addColorStop(1, tip);
+        return gradient;
+      });
+
+      // Stable tufts across resizes and theme switches, with depth from back to front.
+      blades.length = 0;
+      for (let layer = 0; layer < 3; layer++) {
+        let seed = 83 + layer;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        for (let x = -160; x < width + 160; x += 11 + random() * 15) {
+          const ridge = 0.72 + 0.1 * Math.sin(x / 94 + layer) + 0.08 * Math.sin(x / 43);
+          const size = height * ridge * (0.68 + random() * 0.35) * (1 - layer * 0.19);
+          const lean = random() * 0.32 - 0.13;
+          for (let i = 0; i < 7; i++) {
+            const plume = i === 0 && layer === 1 && random() < 0.52;
+            const length = plume ? Math.min(size * 1.32, height - 24) : size * (0.38 + random() * 0.62);
+            blades.push({
+              x: x + random() * 12, length, plume,
+              spread: lean + (random() - 0.5) * (plume ? 0.26 : 0.96),
+              width: plume ? 1.5 : (2.5 + random() * 4) * (1 + layer * 0.31),
+              phase: random() * Math.PI * 2,
+              color: colors[layer * 2 + Math.floor(random() * (layer === 2 ? 4 : 2))],
+              seedColor: dark ? '#98afc7' : '#c3ac6d'
+            });
+          }
+        }
+      }
+    }
+
+    function paint(time) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = undergrowth;
+      ctx.fillRect(0, 0, width, height);
+      for (const b of blades) {
+        // Nearby blades share a travelling gust. Only the tips flutter independently.
+        const wind = 0.105 * Math.sin(time * 1.5 - b.x / 170)
+          + 0.055 * Math.sin(time * 2.4 - b.x / 64) + 0.018 * Math.sin(time * 3 + b.phase);
+        const bend = b.spread + wind;
+        const x = b.x + b.length * bend;
+        const y = b.length * (1 - 0.55 * bend * bend);
+        const cx = b.x + b.length * (0.22 * b.spread + 0.07 * wind);
+        const cy = b.length * 0.62;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.moveTo(b.x - b.width / 2, -2);
+        ctx.quadraticCurveTo(cx - b.width * 0.43, cy, x, y);
+        ctx.quadraticCurveTo(cx + b.width * 0.43, cy, b.x + b.width / 2, -2);
+        ctx.fill();
+
+        if (!b.plume) continue;
+        // Alternate fine oat grains along the tangent of the curved stem.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-Math.atan2(x - cx, y - cy));
+        ctx.fillStyle = b.seedColor;
+        ctx.beginPath();
+        for (let j = 0; j < 13; j++) {
+          const base = -j * 2.6;
+          const side = (j % 2 ? 1 : -1) * (0.6 + Math.sin(j * 0.22));
+          ctx.moveTo(0, base);
+          ctx.quadraticCurveTo(side * 2.6, base + 3, side * 3.4, base + 12);
+          ctx.quadraticCurveTo(side, base + 5, 0, base);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function tick(now) {
+      if (now - lastPaint >= 1000 / 30 - 1) {
+        paint(now / 1000);
+        lastPaint = now;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+
+    function sync() {
+      cancelAnimationFrame(frame);
+      if (!visible || document.hidden) return;
+      grow();
+      lastPaint = performance.now();
+      paint(motion.matches ? 0 : lastPaint / 1000);
+      if (!motion.matches) frame = requestAnimationFrame(tick);
+    }
+
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      root.classList.toggle('grass-in-view', visible);
+      sync();
+    }).observe(canvas);
+    new ResizeObserver(sync).observe(canvas);
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    document.addEventListener('visibilitychange', sync);
+    motion.addEventListener('change', sync);
+  }
+  initFooterGrass();
 
   /* ----- Mobile nav drawer (burger) ----- */
   const navBurger = document.getElementById('navBurger');
@@ -500,6 +655,12 @@
 
     body.classList.add('brand-active');
 
+    // Tint the night sky slightly without replacing the dark palette on hover.
+    if (root.dataset.theme === 'dark') {
+      root.style.setProperty('--bg-primary', 'color-mix(in srgb, ' + b.bg + ' 12%, var(--night-bg))');
+      return;
+    }
+
     if (b.gradient) {
       body.style.background = b.gradient;
     } else {
@@ -587,7 +748,6 @@
   }
 
   const canHoverFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  var latestDocumentPointer = { x: null, y: null };
 
   function getCarouselCardFromPoint(carouselEl, x, y) {
     if (!carouselEl || x == null || y == null) return null;
@@ -600,233 +760,70 @@
     return null;
   }
 
-  var pointerHoverIntent = (function() {
-    var intentActive = false;
-    var suppressedUntil = 0;
-    var lastX = null;
-    var lastY = null;
-    var SUPPRESS_MS = 520;
-    var MOVE_THRESHOLD = 4;
+  // Scrolling can move a card under a stationary pointer. Re-arm hover on
+  // the first real mouse movement, before the viewport receives that event.
+  const pointerHoverIntent = (function() {
+    let ready = false;
+    let lastX, lastY;
+    const resets = [];
 
-    function clearCarouselHovers() {
-      document.querySelectorAll('.carousel-viewport').forEach(function(vp) {
-        if (typeof vp._clearCarouselHover === 'function') vp._clearCarouselHover();
-      });
-    }
-
-    function suppress(ms) {
-      intentActive = false;
-      suppressedUntil = performance.now() + (ms || SUPPRESS_MS);
-      root.classList.add('pointer-hover-suppressed');
-      clearCarouselHovers();
-    }
-
-    function allow() {
-      if (!intentActive || performance.now() < suppressedUntil) return false;
-      root.classList.remove('pointer-hover-suppressed');
-      return true;
-    }
-
-    function noteMove(e) {
-      if (lastX !== null && lastY !== null) {
-        var dx = e.clientX - lastX;
-        var dy = e.clientY - lastY;
-        if (Math.abs(dx) + Math.abs(dy) >= MOVE_THRESHOLD) {
-          intentActive = true;
-        }
-      }
-      lastX = e.clientX;
-      lastY = e.clientY;
-      if (intentActive && performance.now() >= suppressedUntil) {
-        root.classList.remove('pointer-hover-suppressed');
-      }
+    function suppress() {
+      if (!ready) return;
+      ready = false;
+      resets.forEach(reset => reset());
     }
 
     if (canHoverFinePointer) {
-      window.addEventListener('scroll', function() { suppress(); }, { passive: true });
-      window.addEventListener('wheel', function() { suppress(); }, { passive: true, capture: true });
+      document.addEventListener('mousemove', event => {
+        if (event.clientX === lastX && event.clientY === lastY) return;
+        lastX = event.clientX;
+        lastY = event.clientY;
+        if (!event.buttons) ready = true;
+      }, { capture: true, passive: true });
+      window.addEventListener('scroll', suppress, { passive: true });
+      window.addEventListener('wheel', suppress, { passive: true, capture: true });
+      window.addEventListener('blur', suppress);
     }
 
-    return { allow: allow, suppress: suppress, noteMove: noteMove };
+    return { allow: () => ready, suppress, onReset: reset => resets.push(reset) };
   })();
-
-  if (canHoverFinePointer) {
-    document.addEventListener('mousemove', function(e) {
-      latestDocumentPointer.x = e.clientX;
-      latestDocumentPointer.y = e.clientY;
-      pointerHoverIntent.noteMove(e);
-    }, { passive: true });
-  }
 
   function initCarouselPointerHover(carouselEl, vpEl) {
     if (!canHoverFinePointer || !carouselEl || !vpEl) return;
+    const isWork = carouselEl.id === 'workCarousel';
+    let activeCard = null;
 
-    var activeCard = null;
-    var activeSlide = null;
-    var isWorkCarousel = carouselEl.id === 'workCarousel';
-    var brandIntentCard = null;
-    var brandScrollSuppressedUntil = 0;
-
-    if (isWorkCarousel && !window.__workCarouselBrandScrollGuard) {
-      window.__workCarouselBrandScrollGuard = true;
-      window.addEventListener('scroll', function() {
-        brandScrollSuppressedUntil = performance.now() + 280;
-        brandIntentCard = null;
-        if (body.classList.contains('brand-active')) {
-          clearBrandNow();
-        }
-        pointerHoverIntent.suppress(280);
-      }, { passive: true });
-    }
-
-    function markBrandIntent(card) {
-      if (!card) return;
-      brandIntentCard = card;
-    }
-
-    function canApplyBrandTheme(card) {
-      if (!isWorkCarousel || !card || !card.dataset.brand) return false;
-      if (performance.now() < brandScrollSuppressedUntil) return false;
-      return brandIntentCard === card;
-    }
-
-    function applyBrandForCard(card) {
-      if (!canApplyBrandTheme(card)) return;
-      applyBrand(card.dataset.brand);
-    }
-
-    function rememberPointer(x, y) {
-      latestDocumentPointer.x = x;
-      latestDocumentPointer.y = y;
-    }
-
-    function getAllCards() {
-      return carouselEl.querySelectorAll('.carousel-slide .bento-card, .carousel-slide .side-project-card');
-    }
-
-    function getCardFromPoint(x, y) {
-      return getCarouselCardFromPoint(carouselEl, x, y);
-    }
-
-    function setActiveCard(card, force) {
-      if (!force && card && !pointerHoverIntent.allow()) return;
+    function setActiveCard(card) {
       if (card === activeCard) return;
-
-      var previousCard = activeCard;
-
       if (activeCard) {
         activeCard.classList.remove('is-card-hovered');
+        activeCard.closest('.carousel-slide').classList.remove('is-slide-hovered');
       }
-      if (activeSlide) activeSlide.classList.remove('is-slide-hovered');
-
-      activeCard = card || null;
-      activeSlide = card ? card.closest('.carousel-slide') : null;
-
-      if (activeCard) activeCard.classList.add('is-card-hovered');
-      if (activeSlide) activeSlide.classList.add('is-slide-hovered');
-
-      if (isWorkCarousel) {
-        if (card !== previousCard) {
-          if (previousCard || body.classList.contains('brand-active')) {
-            clearBrandNow();
-          }
-          applyBrandForCard(activeCard);
-        }
+      activeCard = card;
+      if (card) {
+        card.classList.add('is-card-hovered');
+        card.closest('.carousel-slide').classList.add('is-slide-hovered');
+        trackCarouselCardHover(card);
+      }
+      if (isWork) {
+        if (card && card.dataset.brand) applyBrand(card.dataset.brand);
+        else clearBrandNow();
       }
     }
 
-    function syncCarouselHover() {
-      if (!pointerHoverIntent.allow()) {
-        clearHoverOnly();
+    function clearHover() { setActiveCard(null); }
+
+    // The event target is the frontmost painted card, including folded slides.
+    vpEl.addEventListener('mousemove', event => {
+      if (event.buttons || vpEl.classList.contains('is-dragging') || !pointerHoverIntent.allow()) {
+        clearHover();
         return;
       }
-      var x = latestDocumentPointer.x;
-      var y = latestDocumentPointer.y;
-      if (x == null || y == null) return;
-      var card = getCardFromPoint(x, y);
-      if (card) {
-        setActiveCard(card, true);
-      }
-    }
-
-    function scheduleCarouselHoverSync() {
-      syncCarouselHover();
-      requestAnimationFrame(function() {
-        syncCarouselHover();
-        requestAnimationFrame(syncCarouselHover);
-      });
-      setTimeout(syncCarouselHover, 50);
-      setTimeout(syncCarouselHover, 200);
-    }
-
-    function clearHoverOnly() {
-      setActiveCard(null, true);
-    }
-
-    function isCarouselCard(el) {
-      return el && el.closest && !!el.closest('.carousel-slide .bento-card, .carousel-slide .side-project-card');
-    }
-
-    getAllCards().forEach(function(card) {
-      if (card.dataset.carouselHoverBound === 'true') return;
-      card.dataset.carouselHoverBound = 'true';
-
-      card.addEventListener('mouseenter', function(e) {
-        rememberPointer(e.clientX, e.clientY);
-        if (!pointerHoverIntent.allow()) return;
-        brandIntentCard = null;
-        setActiveCard(card, true);
-        trackCarouselCardHover(card);
-      }, { passive: true });
-
-      card.addEventListener('mousemove', function(e) {
-        rememberPointer(e.clientX, e.clientY);
-        if (!pointerHoverIntent.allow()) return;
-        markBrandIntent(card);
-        setActiveCard(card, true);
-        if (activeCard === card) {
-          if (isWorkCarousel) {
-            applyBrandForCard(card);
-          }
-        }
-      }, { passive: true });
-
-      card.addEventListener('mouseleave', function(e) {
-        if (isCarouselCard(e.relatedTarget)) return;
-        var cardRef = card;
-        requestAnimationFrame(function() {
-          if (cardRef.matches(':hover')) return;
-          var px = latestDocumentPointer.x;
-          var py = latestDocumentPointer.y;
-          if (px != null && py != null && getCardFromPoint(px, py) === cardRef) return;
-          if (activeCard === cardRef) setActiveCard(null, true);
-        });
-      });
-    });
-
-    vpEl.addEventListener('mousemove', function(e) {
-      rememberPointer(e.clientX, e.clientY);
-      var card = getCardFromPoint(e.clientX, e.clientY);
-      if (card) markBrandIntent(card);
-      syncCarouselHover();
+      setActiveCard(event.target.closest('.carousel-slide .bento-card'));
     }, { passive: true });
-
-    vpEl.addEventListener('mouseleave', function(e) {
-      if (carouselEl.contains(e.relatedTarget)) return;
-      requestAnimationFrame(function() {
-        if (getCardFromPoint(latestDocumentPointer.x, latestDocumentPointer.y)) return;
-        clearHoverOnly();
-      });
-    });
-
-    vpEl._forceCarouselHoverSync = syncCarouselHover;
-    vpEl._clearCarouselHover = clearHoverOnly;
-    vpEl.addEventListener('scroll', function() {
-      brandIntentCard = null;
-      pointerHoverIntent.suppress();
-    }, { passive: true });
-    vpEl._scheduleCarouselHoverSync = scheduleCarouselHoverSync;
-    vpEl._applyCurrentSlideHover = syncCarouselHover;
+    vpEl.addEventListener('mouseleave', clearHover);
+    vpEl.addEventListener('scroll', pointerHoverIntent.suppress, { passive: true });
+    pointerHoverIntent.onReset(clearHover);
   }
 
   bindBrandHovers();
@@ -838,7 +835,7 @@
      The CSS --site-header-clearance is only an estimate; on some viewports the
      real header is taller, leaving the blurb cramped against it. Measure the
      actual header and drive the clearance (plus breathing room) from it. */
-  var headerClearanceEl = document.querySelector('.site-header');
+  var headerClearanceEl = document.querySelector('.site-header:not([hidden])');
   function syncHeaderClearance() {
     if (!headerClearanceEl) return;
     if (!window.matchMedia('(max-width: 1024px)').matches) {
@@ -2007,13 +2004,6 @@
     return currentIndex;
   }
 
-  function hasReachedWorkSection() {
-    if (!root.classList.contains('blurb-reveal-done')) return false;
-    var workHeading = document.getElementById('work');
-    if (!workHeading) return false;
-    return workHeading.getBoundingClientRect().top <= window.innerHeight * 0.42;
-  }
-
   function updateScrollProgress() {
     if (!scrollProgressBar) return;
     var scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
@@ -2098,17 +2088,8 @@
   function updateFabNav() {
     if (!fabNav) return;
     var suspendedByCall = fabNav.classList.contains('fab-suspended-by-call');
-    var showNav = hasReachedWorkSection();
-    if (!showNav) {
-      fabNav.classList.add('fab-hidden');
-      fabNav.setAttribute('aria-hidden', 'true');
-      if (fabNavIndicator) fabNavIndicator.hidden = true;
-      fabNav.querySelectorAll('.fab-nav__link[data-section]').forEach(function(link) {
-        link.classList.remove('is-active');
-        link.removeAttribute('aria-current');
-      });
-      return;
-    }
+    // The theme switch needs to be reachable from the hero, before scrolling.
+    if (!root.classList.contains('blurb-reveal-done')) return;
 
     if (!suspendedByCall) {
       fabNav.classList.remove('fab-hidden');
@@ -2136,7 +2117,7 @@
     requestAnimationFrame(syncMainFabIndicator);
   }
 
-  var siteHeader = document.querySelector('.site-header');
+  var siteHeader = document.querySelector('.site-header:not([hidden])');
   var siteHeaderTitle = document.querySelector('.site-header-title');
   var darkBackdropBrands = {
     meta: true,
@@ -2322,7 +2303,7 @@
     if (workCard) return workCard;
 
     var stable = el.closest(
-      '.experience, .work-section, .main-hero, .main-marquee, .footer, .intro-screen'
+      '.experience, .work-section, .main-hero, .main-marquee, .intro-screen'
     );
     if (stable) return stable;
 
@@ -2559,54 +2540,6 @@
     updateScrollChrome();
   }
 
-  var footerCopyright = document.querySelector('.footer-copyright');
-  var footerEl = footerCopyright ? footerCopyright.closest('.footer') : null;
-
-  function fitFooterCopyright() {
-    if (!footerCopyright || !footerEl) return;
-    footerCopyright.style.fontSize = '4rem';
-
-    var footerStyle = getComputedStyle(footerEl);
-    var padX = (parseFloat(footerStyle.paddingLeft) || 0) + (parseFloat(footerStyle.paddingRight) || 0);
-    var available = footerEl.clientWidth - padX;
-    if (!available) return;
-
-    var size = parseFloat(getComputedStyle(footerCopyright).fontSize) || 64;
-    var textWidth = footerCopyright.scrollWidth;
-    if (!textWidth) return;
-
-    size *= available / textWidth;
-    footerCopyright.style.fontSize = size + 'px';
-
-    // One refinement pass after layout settles
-    requestAnimationFrame(function() {
-      var refined = parseFloat(getComputedStyle(footerCopyright).fontSize) || size;
-      var measured = footerCopyright.scrollWidth;
-      if (measured > 0) {
-        footerCopyright.style.fontSize = (refined * (available / measured)) + 'px';
-      }
-    });
-  }
-
-  function bootFooterFit() {
-    fitFooterCopyright();
-    window.addEventListener('resize', function() {
-      requestAnimationFrame(fitFooterCopyright);
-    });
-    window.addEventListener('load', fitFooterCopyright);
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(fitFooterCopyright);
-    }
-  }
-
-  if (mqMobileIntro.matches && !root.classList.contains('blurb-reveal-done')) {
-    window.addEventListener('blurb-reveal-complete', function() {
-      setTimeout(bootFooterFit, 1100);
-    }, { once: true });
-  } else {
-    bootFooterFit();
-  }
-
   window.addEventListener('blurb-reveal-complete', function() {
     if (mqMobileIntro.matches) {
       setTimeout(function() {
@@ -2769,15 +2702,6 @@
         }, { passive: true });
         window.addEventListener('resize', maybeShowAtBottom);
         setTimeout(maybeShowAtBottom, 0);
-
-        if (typeof IntersectionObserver !== 'undefined' && footerEl) {
-          var footerBottomObserver = new IntersectionObserver(function(entries) {
-            entries.forEach(function(entry) {
-              if (entry.isIntersecting) maybeShowAtBottom();
-            });
-          }, { root: null, rootMargin: '0px 0px 120px 0px', threshold: 0 });
-          footerBottomObserver.observe(footerEl);
-        }
       }
 
       if (!document.documentElement.classList.contains('blurb-reveal-done')) {
@@ -2871,7 +2795,7 @@
     var rafId = null;
     var x = 0;
     var y = 0;
-    var targetSelector = '.blurb-name-cursor, .blurb-wave';
+    var targetSelector = '.blurb-name-cursor';
 
     function isTarget(node) {
       return !!(node && node.closest && node.closest(targetSelector));
@@ -3189,6 +3113,7 @@
     }
 
     function shouldShowLightboxUnmuteButton(workCard, item) {
+      if (item && item.silent) return false;
       if (workCard && workCard.classList.contains('bento-card--ogilvy')) return false;
       if (item && item.label && /ogilvy/i.test(item.label)) return false;
       return true;
@@ -3559,12 +3484,13 @@
     function getMediaFromCard(card) {
       var video = card.querySelector('video');
       if (video) {
-        var videoSrc = resolveCarouselVideoSrc(video) || video.getAttribute('src') || video.getAttribute('data-src');
+        var videoSrc = video.getAttribute('data-sheet-src') || resolveCarouselVideoSrc(video);
         if (!videoSrc) return null;
         return {
           type: 'video',
           src: videoSrc,
-          poster: video.getAttribute('poster'),
+          poster: video.getAttribute('data-sheet-poster') || video.getAttribute('poster'),
+          silent: video.hasAttribute('data-silent'),
           label: video.getAttribute('aria-label') || 'Project video',
           flow: card.classList.contains('card-stack-card--flow'),
           featured: card.classList.contains('side-project-video-trigger')
@@ -3739,6 +3665,7 @@
     }
 
     function revealLightbox() {
+      pointerHoverIntent.suppress();
       document.documentElement.classList.add('is-asset-lightbox-open');
       lightbox.hidden = false;
       lightbox.setAttribute('aria-hidden', 'false');
