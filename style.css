@@ -2473,7 +2473,7 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: clamp(.625rem, 3vw, 1rem);
 }
 
 .about-content {
@@ -2522,28 +2522,52 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
 .about-summary li + li { margin-top: .55em; }
 
 .about-toggle:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  gap: .5em;
-  min-height: 44px;
-  padding: .625rem 1.125rem;
-  border: 1px solid var(--border-primary);
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
   border-radius: 999px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  box-shadow: var(--project-card-shadow);
-  font: 400 1rem/1.2 var(--font-body);
+  background: var(--bg-tag);
+  font: 400 .875rem/1.2 var(--font-body);
   letter-spacing: -.02em;
+  white-space: nowrap;
+}
+
+.about-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  border-radius: inherit;
+  background: var(--bg-card);
+  box-shadow: 0 1px 4px #0002, 0 0 0 1px var(--border-primary);
+}
+
+.about-toggle:has([value="summary"]:checked)::before { transform: translateX(100%); }
+.about-toggle label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding-inline: clamp(.625rem, 3vw, .875rem);
+  color: var(--text-secondary);
+}
+
+.about-toggle input {
+  position: absolute;
+  inset: -3px 0;
+  width: 100%;
+  height: calc(100% + 6px);
+  opacity: 0;
   cursor: pointer;
 }
 
-.about-toggle:hover { background: var(--bg-card-hover); }
-.about-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-.about-toggle[aria-expanded="false"] path:first-child { opacity: 0; }
-.about-toggle[aria-expanded="false"] path:last-child { transform: translateX(-6.8px) scaleX(1.4); }
+.about-toggle label:hover,
+.about-toggle input:checked + span { color: var(--text-primary); }
+.about-toggle:has(:focus-visible) { outline: 2px solid var(--text-primary); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .about-toggle path { transition: opacity 160ms, transform 280ms ease; }
+  .about-toggle::before { transition: transform 320ms cubic-bezier(.22, 1, .36, 1); }
+  .about-toggle span { transition: color 180ms ease; }
 }
 
 /* Recommendations */

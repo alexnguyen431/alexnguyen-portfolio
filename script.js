@@ -415,8 +415,8 @@
   }
 
   (function initAboutSummary() {
-    const button = document.querySelector('.about-toggle');
-    if (!button) return;
+    const control = document.querySelector('.about-toggle');
+    if (!control) return;
     const full = document.getElementById('aboutFull');
     const summary = document.getElementById('aboutSummary');
     const content = full.parentElement;
@@ -424,10 +424,10 @@
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
     const easing = 'cubic-bezier(.22, 1, .36, 1)';
     let animations = [];
-    button.hidden = false;
+    control.hidden = false;
 
-    button.addEventListener('click', () => {
-      const expand = button.getAttribute('aria-expanded') === 'false';
+    control.addEventListener('change', event => {
+      const expand = event.target.value === 'full';
       const previous = expand ? summary : full;
       const next = expand ? full : summary;
       const animate = motion.matches && content.animate;
@@ -439,9 +439,7 @@
       if (heading.getBoundingClientRect().top < 0) {
         heading.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' });
       }
-      button.setAttribute('aria-expanded', String(expand));
-      button.querySelector('span').textContent = expand ? 'TL;DR' : 'Full bio';
-      trackEvent('about-toggle', { view: expand ? 'full' : 'summary' });
+      trackEvent('about-toggle', { view: event.target.value });
       next.removeAttribute('inert');
       next.hidden = false;
       if (!animate) {
