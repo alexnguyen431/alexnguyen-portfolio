@@ -1708,10 +1708,33 @@
     slide.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(bindCarouselImageReadyState);
   }
 
+  // The longest quote determines the height of the whole review row. Measure
+  // the untransformed card so scroll tilt and hover never resize the projects.
+  function matchMobileReviewSize() {
+    const review = document.querySelector('.review-track > .review-card');
+    if (!review) return;
+    const projects = document.querySelectorAll('#workCarousel, #sideProjectsCarousel');
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (!width || !height || !mqMobileIntro.matches) return;
+      projects.forEach(row => {
+        row.style.setProperty('--mobile-review-width', width + 'px');
+        row.style.setProperty('--mobile-review-height', height + 'px');
+      });
+    });
+    function sync() {
+      if (mqMobileIntro.matches) observer.observe(review);
+      else observer.disconnect();
+    }
+    mqMobileIntro.addEventListener('change', sync);
+    sync();
+  }
+
   // One motion model for the project and recommendation rows. Keep the native
   // scroller for touch and trackpads, and move only the artwork during tilt.
   function initCardRow(section, viewport, slides, id) {
     const reviews = id === 'reviews';
+    const usesProgressClock = () => (reviews || mqMobileIntro.matches) && typeof viewport.animate === 'function';
     const heading = section.querySelector('.work-section-head h2');
     viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region');
@@ -1775,9 +1798,9 @@
           makeRoom(current, delta < 0 ? 1 - delta : Math.min(1, rotateAt - delta));
         }
       }
-      if (reviews && action !== 'auto') resetProgress();
+      if (action !== 'auto') resetProgress();
       viewport.scrollTo({ left: position(index), behavior: reducedMotion.matches ? 'instant' : 'smooth' });
-      if (reviews && current === index) schedule();
+      if (current === index && usesProgressClock()) schedule();
       if (action !== 'auto') trackSelection(index, action);
     }
 
@@ -1796,7 +1819,7 @@
         : getCarouselCardTitle(slide);
       button.setAttribute('aria-label', 'Show ' + label);
       button.setAttribute('aria-current', String(index === 0));
-      if (reviews) button.appendChild(document.createElement('span'));
+      button.appendChild(document.createElement('span'));
       button.addEventListener('click', () => select(index, 'pagination'));
       pagination.appendChild(button);
       return button;
@@ -1846,7 +1869,7 @@
         if (progress && progress.playState === 'running') progress.pause();
         return;
       }
-      if (!reviews) {
+      if (!usesProgressClock()) {
         timer = setTimeout(advance, interval);
         return;
       }
@@ -1870,6 +1893,10 @@
     if (dialog) new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
     document.addEventListener('visibilitychange', schedule);
     reducedMotion.addEventListener('change', schedule);
+    if (!reviews) mqMobileIntro.addEventListener('change', () => {
+      resetProgress();
+      schedule();
+    });
     const hoverArea = reviews ? viewport : section;
     hoverArea.addEventListener('pointerenter', event => {
       hovering = event.pointerType === 'mouse';
@@ -2034,6 +2061,7 @@
     slides.forEach(function(slide) { media.observe(slide); });
   }
 
+  matchMobileReviewSize();
   document.querySelectorAll('.carousel--work').forEach(initCarousel);
   initReviews();
 

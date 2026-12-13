@@ -830,6 +830,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 
 .work-section {
   /* The full-width row and the centered hero share one content edge. */
+  --review-gap: clamp(16px, 1.875vw, 34px);
   margin-inline: calc(-1 * var(--page-gutter));
   container-type: inline-size;
   --carousel-edge-pad: max(calc(var(--page-gutter) + var(--hero-inset)), calc((100cqi - var(--hero-max-width)) / 2));
@@ -872,6 +873,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 
 .project-pagination button {
   display: grid;
+  grid-template-columns: 1fr;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -882,12 +884,17 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   cursor: pointer;
 }
 
-.project-pagination button::after {
-  content: "";
+.project-pagination button::after,
+.project-pagination button span {
+  grid-area: 1 / 1;
   width: 100%;
   height: 4px;
   border-radius: 2px;
   background: currentColor;
+}
+
+.project-pagination button::after {
+  content: "";
   opacity: 0.28;
   transition: opacity 160ms ease;
 }
@@ -905,25 +912,18 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 .reviews .project-pagination button {
   flex: 1;
   min-width: 0;
-  grid-template-columns: 1fr;
 }
 
-.reviews .project-pagination button::after,
-.reviews .project-pagination button span {
-  grid-area: 1 / 1;
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.reviews .project-pagination button span {
+.project-pagination button span {
   transform: scaleX(0);
   transform-origin: left;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .reviews .project-pagination button[aria-current="true"]::after { opacity: .42; }
+  @media (max-width: 768px) {
+    .project-pagination button[aria-current="true"]::after { opacity: .42; }
+  }
 }
 
 .project-pagination button:focus-visible,
@@ -2624,7 +2624,7 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   display: flex;
   padding-block: 36px;
   margin-block: -36px;
-  gap: clamp(16px, 1.875vw, 34px);
+  gap: var(--review-gap);
   padding-inline: var(--carousel-edge-pad);
   scroll-padding-inline-start: var(--carousel-edge-pad);
   overflow-x: auto;
@@ -5001,9 +5001,22 @@ html.blurb-reveal-done .fab:not(.fab-hidden):not(.fab-suspended-by-call) {
   }
 
   .carousel {
-    --project-width: calc((100cqi - 2 * var(--page-gutter) - clamp(48px, 16vw, 90px) - 12px) * var(--project-width-factor));
-    --carousel-gap: 12px;
-    --carousel-hover-inset: 0px;
+    --project-width: var(--mobile-review-width, calc(100cqi - 2 * var(--carousel-edge-pad)));
+    --carousel-gap: var(--review-gap);
+    --carousel-hover-inset: 36px;
+  }
+
+  :is(#workCarousel, #sideProjectsCarousel) .carousel-slide {
+    height: var(--mobile-review-height, 320px);
+    min-height: 0;
+  }
+
+  #sideProjectsCarousel .side-project-visual--future-proof {
+    min-height: 0;
+  }
+
+  #workCarousel .bento-card--f1-alexa .card-stack--row {
+    max-width: min(100%, var(--mobile-review-height, 320px) * 1.35);
   }
 
   #workCarousel .bento-card-stats,
@@ -5115,7 +5128,7 @@ html.blurb-reveal-done .fab:not(.fab-hidden):not(.fab-suspended-by-call) {
   }
 
   :is(#workCarousel, .work-carousel-lightbox-context) .carousel-slide .bento-card--f1-alexa .card-stack--row .card-stack-card {
-    width: clamp(148px, 46cqi, 268px);
+    width: clamp(148px, 46%, 268px);
   }
 
   :is(#workCarousel, .work-carousel-lightbox-context) .carousel-slide .video-frame {
@@ -7237,8 +7250,8 @@ html.is-asset-lightbox-open {
   /* Keep horizontal swipes in the gallery and pass vertical gestures to the sheet. */
   overflow-y: hidden;
   overscroll-behavior-y: auto;
-  margin-block: clamp(16px, 3vh, 36px);
-  padding-top: clamp(80px, 11.5vh, 112px);
+  margin-block: clamp(8px, 1.5vh, 18px) clamp(16px, 3vh, 36px);
+  padding-top: clamp(40px, 5.75vh, 56px);
 }
 
 .has-project-sheet .project-sheet-body > .asset-lightbox-scroller:not(.is-content-overflowing) {
