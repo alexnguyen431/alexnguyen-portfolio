@@ -2552,6 +2552,26 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   color: var(--text-secondary);
 }
 
+.about-toggle span {
+  display: inline-flex;
+  align-items: center;
+  gap: .375em;
+}
+
+.about-toggle svg {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+@media (max-width: 350px) {
+  .about-toggle label { padding-inline: .5rem; }
+  .about-toggle span { font-size: .8125rem; gap: .25em; }
+}
+
 .about-toggle input {
   position: absolute;
   inset: -3px 0;
