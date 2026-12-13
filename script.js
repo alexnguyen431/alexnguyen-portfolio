@@ -2988,8 +2988,8 @@
     // The scrolling track clips its children, so anchor the tip just outside it.
     const tip = document.getElementById('planTipBubble');
     const dismiss = tip.querySelector('.plan-tip-dismiss');
+    // Dismiss only for this page load, including when the house is reopened.
     let dismissed = false;
-    try { dismissed = localStorage.getItem('homeTipDismissed') === 'true'; } catch (e) {}
     const track = toggle.parentElement;
     function positionTip() {
       if (dismissed) {
@@ -3009,7 +3009,6 @@
     }
     dismiss.addEventListener('click', () => {
       dismissed = true;
-      try { localStorage.setItem('homeTipDismissed', 'true'); } catch (e) {}
       positionTip();
       toggle.focus({preventScroll:true});
     });
