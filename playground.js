@@ -56,26 +56,32 @@
 
   var sandboxHeader = document.querySelector('.site-header--sandbox');
 
-  function updateHeaderTone() {
-    if (!sandboxHeader) return;
-    sandboxHeader.classList.toggle(
-      'site-header--on-dark',
-      document.documentElement.getAttribute('data-theme') === 'dark'
-    );
+  var root = document.documentElement;
+  var systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  function setTheme(dark) {
+    root.dataset.theme = dark ? 'dark' : 'light';
+    if (sandboxHeader) sandboxHeader.classList.toggle('site-header--on-dark', dark);
+  }
+
+  function syncThemeFromSystem() {
+    setTheme(systemTheme.matches);
+  }
+
+  syncThemeFromSystem();
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) syncThemeFromSystem();
+  });
+  if (systemTheme.addEventListener) {
+    systemTheme.addEventListener('change', syncThemeFromSystem);
+  } else if (systemTheme.addListener) {
+    systemTheme.addListener(syncThemeFromSystem);
   }
 
   if (themeToggle) {
-    var root = document.documentElement;
     themeToggle.addEventListener('click', function () {
-      var current = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-      var next = current === 'light' ? 'dark' : 'light';
-      root.setAttribute('data-theme', next);
-      try { localStorage.setItem('theme', next); } catch (err) {}
-      updateHeaderTone();
+      setTheme(root.dataset.theme !== 'dark');
     });
   }
-
-  updateHeaderTone();
 
   var COLS = window.innerWidth <= 640 ? 3 : (window.innerWidth <= 1024 ? 4 : 5);
   var GAP = 32;

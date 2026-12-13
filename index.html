@@ -2,16 +2,10 @@
 <html lang="en" class="portfolio" data-theme="light">
 <head>
   <meta charset="UTF-8">
+  <meta name="color-scheme" content="light dark">
   <script>
-    (function() {
-      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      var theme = dark ? 'dark' : 'light';
-      try {
-        var stored = localStorage.getItem('theme');
-        if (stored === 'light' || stored === 'dark') theme = stored;
-      } catch (e) {}
-      document.documentElement.setAttribute('data-theme', theme);
-    })();
+    document.documentElement.dataset.theme =
+      window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <script>
@@ -69,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.simpleicons.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=portfolio-v242">
+  <link rel="stylesheet" href="style.css?v=portfolio-v243">
   <script>
     (function () {
       try {
@@ -1340,7 +1334,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
     </div>
   </div>
 
-  <script src="script.js?v=portfolio-v236"></script>
+  <script src="script.js?v=portfolio-v237"></script>
   <script src="house-resident.js?v=13" defer></script>
 </body>
 </html>

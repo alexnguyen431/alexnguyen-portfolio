@@ -4,10 +4,8 @@
   const toggle = document.getElementById('themeToggle');
   // The head script sets the initial theme before the first paint.
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
-  let followSystem = true;
-  try {
-    followSystem = !['dark', 'light'].includes(localStorage.getItem('theme'));
-  } catch (e) {}
+  let activeReveal;
+  let requestedTheme;
 
   function setTheme(theme) {
     if (body.classList.contains('brand-active')) clearBrandNow();
@@ -19,18 +17,22 @@
   }
 
   function syncThemeFromSystem() {
-    if (followSystem) setTheme(systemTheme.matches ? 'dark' : 'light');
+    // A pending manual reveal must not overwrite a newer system preference.
+    requestedTheme = null;
+    activeReveal?.skipTransition();
+    setTheme(systemTheme.matches ? 'dark' : 'light');
   }
 
-  setTheme(root.getAttribute('data-theme'));
+  syncThemeFromSystem();
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) syncThemeFromSystem();
+  });
   if (systemTheme.addEventListener) {
     systemTheme.addEventListener('change', syncThemeFromSystem);
   } else if (systemTheme.addListener) {
     systemTheme.addListener(syncThemeFromSystem);
   }
 
-  let activeReveal;
-  let requestedTheme;
   function switchTheme(theme) {
     activeReveal?.skipTransition();
     requestedTheme = theme;
@@ -73,10 +75,8 @@
 
   if (toggle) {
     toggle.addEventListener('click', () => {
-      followSystem = false;
       const next = (requestedTheme || root.getAttribute('data-theme')) === 'dark' ? 'light' : 'dark';
       switchTheme(next);
-      try { localStorage.setItem('theme', next); } catch (e) {}
     });
   }
 
