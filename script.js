@@ -29,14 +29,123 @@
     systemTheme.addListener(syncThemeFromSystem);
   }
 
+  let activeReveal;
+  let requestedTheme;
+  function switchTheme(theme) {
+    activeReveal?.skipTransition();
+    requestedTheme = theme;
+    if (!document.startViewTransition || !window.CSS?.supports('clip-path', 'circle(0px at 0px 0px)') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.classList.add('theme-reveal');
+      setTheme(theme);
+      // Commit the new colours without starting the usual element fades.
+      getComputedStyle(body).backgroundColor;
+      root.classList.remove('theme-reveal');
+      return;
+    }
+
+    const rect = toggle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const origin = x + 'px ' + y + 'px';
+    const radius = Math.ceil(Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    )) + 1;
+    const reveal = document.startViewTransition(() => {
+      if (requestedTheme !== theme) return;
+      root.style.setProperty('--theme-origin', origin);
+      root.style.setProperty('--theme-radius', radius + 'px');
+      root.classList.add('theme-reveal');
+      setTheme(theme);
+    });
+    activeReveal = reveal;
+    // A second click can skip the previous snapshot before it is ready.
+    reveal.ready.catch(() => {});
+    reveal.finished.finally(() => {
+      if (activeReveal !== reveal) return;
+      activeReveal = null;
+      root.classList.remove('theme-reveal');
+      root.style.removeProperty('--theme-origin');
+      root.style.removeProperty('--theme-radius');
+    });
+  }
+
   if (toggle) {
     toggle.addEventListener('click', () => {
       followSystem = false;
-      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      setTheme(next);
+      const next = (requestedTheme || root.getAttribute('data-theme')) === 'dark' ? 'light' : 'dark';
+      switchTheme(next);
       try { localStorage.setItem('theme', next); } catch (e) {}
     });
   }
+
+  (function initLinkSounds() {
+    const button = document.getElementById('soundToggle');
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!button || !Audio) return;
+
+    let enabled = true;
+    try { enabled = localStorage.getItem('linkSounds') !== 'off'; } catch (e) {}
+    button.setAttribute('aria-checked', String(enabled));
+    button.hidden = false;
+
+    // A short mechanical tick with a softer second contact. Reuse one buffer.
+    let context, tick;
+    function prepare() {
+      if (context) return;
+      context = new Audio({ latencyHint: 'interactive' });
+      const rate = context.sampleRate;
+      tick = context.createBuffer(1, Math.ceil(rate * .032), rate);
+      const samples = tick.getChannelData(0);
+      let noise = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate;
+        noise += (Math.random() * 2 - 1 - noise) * .14;
+        const impact = Math.exp(-t * 260) + (t > .007 ? .18 * Math.exp(-460 * (t - .007)) : 0);
+        const attack = Math.min(1, t / .0012);
+        samples[i] = (.018 * Math.sin(2 * Math.PI * t * (950 - 14000 * t)) + .021 * noise) * impact * attack;
+      }
+    }
+
+    let last = -Infinity;
+    function play() {
+      if (!enabled || context.state !== 'running' || performance.now() - last < 55) return;
+      last = performance.now();
+      const source = context.createBufferSource();
+      source.buffer = tick;
+      source.connect(context.destination);
+      source.start();
+    }
+
+    // Some browsers need a user gesture. Never queue sounds from earlier hovers.
+    function unlock(event) {
+      if (!enabled || button.contains(event.target) || context?.state === 'running') return;
+      prepare();
+      context.resume().catch(() => {});
+    }
+    document.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('keydown', unlock, true);
+    document.addEventListener('pointerover', event => {
+      if (!enabled || event.pointerType === 'touch' || event.buttons) return;
+      const link = event.target.closest('a[href], [role="link"], .asset-lightbox-work-switcher__btn');
+      if (!link || link.contains(event.relatedTarget) || link.closest('[inert], [aria-disabled="true"]')) return;
+      prepare();
+      play();
+    });
+
+    button.addEventListener('click', () => {
+      enabled = !enabled;
+      button.setAttribute('aria-checked', String(enabled));
+      try { localStorage.setItem('linkSounds', enabled ? 'on' : 'off'); } catch (e) {}
+      if (enabled) {
+        prepare();
+        context.resume().then(play).catch(() => {});
+      } else {
+        context?.suspend().catch(() => {});
+      }
+    });
+  })();
 
   function isLocalhost() {
     var host = window.location.hostname;
@@ -266,6 +375,171 @@
     requestAnimationFrame(playHeroIntro);
   }
 
+  function initReviewPressure(track) {
+    const enabled = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    let active;
+
+    function release() {
+      if (!active) return;
+      active.classList.remove('is-weighted');
+      for (const property of ['--pointer-x', '--pointer-y', '--press']) {
+        active.style.removeProperty(property);
+      }
+      active = null;
+    }
+
+    track.addEventListener('pointermove', event => {
+      const card = event.target.closest('.review-card');
+      if (card !== active) release();
+      if (!enabled.matches || !card || card.classList.contains('is-expanded') || event.pointerType !== 'mouse' || event.buttons) return;
+      // Read the flat snap target so the tilt never feeds back into the pointer.
+      const rect = card.getBoundingClientRect();
+      const relative = (coord, span) => Math.max(-1, Math.min(1, 2 * coord / span - 1));
+      const x = relative(event.clientX - rect.left, rect.width);
+      const y = relative(event.clientY - rect.top, rect.height);
+      active = card;
+      card.classList.add('is-weighted');
+      card.style.setProperty('--pointer-x', (-y * 5).toFixed(2) + 'deg');
+      card.style.setProperty('--pointer-y', (x * 5).toFixed(2) + 'deg');
+      card.style.setProperty('--press', (4 - 2 * Math.max(Math.abs(x), Math.abs(y))) + 'px');
+    }, { passive: true });
+    for (const type of ['pointerleave', 'pointerdown', 'pointercancel', 'scroll']) {
+      track.addEventListener(type, release, { passive: true });
+    }
+    window.addEventListener('blur', release);
+    enabled.addEventListener('change', release);
+    return release;
+  }
+
+  function initReviews() {
+    const section = document.querySelector('.reviews');
+    if (!section) return;
+
+    const track = section.querySelector('.review-track');
+    const cards = Array.from(track.children);
+    const dialog = section.querySelector('dialog');
+    initCardRow(section, track, cards, 'reviews');
+    const resetPressure = initReviewPressure(track);
+    const backgrounds = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        entry.target.classList.toggle('review-in-view', entry.isIntersecting);
+      }
+    });
+    cards.forEach(card => backgrounds.observe(card));
+
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const close = dialog.querySelector('.review-close');
+    let expanded = null;
+    let closing = false;
+
+    // Animate between the card's live position and the centered reading layout.
+    // Re-measure on dismissal in case the window changed size while reading.
+    function morph(reverse) {
+      const { card, surface, quote } = expanded;
+      const original = card.querySelector(':scope > .review-surface');
+      const from = original.getBoundingClientRect();
+      const to = dialog.getBoundingClientRect();
+      if (!motion.matches || !from.width || !to.width) return;
+      const x = from.left + from.width / 2 - to.left - to.width / 2;
+      const y = from.top + from.height / 2 - to.top - to.height / 2;
+      const small = 'translate(' + x + 'px,' + y + 'px) scale(' +
+        from.width / to.width + ',' + from.height / to.height + ')';
+      const timing = {
+        duration: reverse ? 320 : 460,
+        easing: 'cubic-bezier(.22,.8,.22,1)',
+        direction: reverse ? 'reverse' : 'normal'
+      };
+      const animation = dialog.animate([{ transform: small }, { transform: 'none' }], timing);
+      // Keep the excerpt at its original line breaks until the full text fades in.
+      const preview = original.querySelector('.review-quote');
+      const bounds = preview.getBoundingClientRect();
+      const ghost = preview.cloneNode(true);
+      ghost.setAttribute('aria-hidden', 'true');
+      Object.assign(ghost.style, {
+        position: 'absolute', pointerEvents: 'none', opacity: '0',
+        width: preview.offsetWidth + 'px', transformOrigin: 'top left',
+        left: (bounds.left - from.left) / from.width * 100 + '%',
+        top: (bounds.top - from.top) / from.height * 100 + '%',
+        transform: 'scale(' + to.width / from.width + ',' + to.height / from.height + ')'
+      });
+      surface.appendChild(ghost);
+      const fade = ghost.animate([{ opacity: 1 }, { opacity: 0, offset: 0.44 }, { opacity: 0 }], timing);
+      fade.onfinish = () => ghost.remove();
+      const reveal = [{ opacity: 0 }, { opacity: 0, offset: 0.28 }, { opacity: 1 }];
+      expanded.effects = [animation, fade, quote.animate(reveal, timing), close.animate(reveal, timing)];
+      return animation;
+    }
+
+    function openReview(card) {
+      if (expanded) return;
+      resetPressure();
+      const original = card.querySelector('.review-surface');
+      const surface = original.cloneNode(true);
+      const button = surface.querySelector('.review-open');
+      const byline = button.querySelector('.review-byline');
+      byline.id = 'review-author';
+      const excerpt = button.querySelector('.review-quote');
+      excerpt.querySelectorAll('[data-original]').forEach(word => { word.textContent = word.dataset.original; });
+      const quote = document.createElement('blockquote');
+      quote.className = 'review-quote';
+      quote.textContent = excerpt.textContent;
+      quote.tabIndex = 0;
+      button.replaceWith(byline, quote);
+
+      // The modal inherits this exact card's colour, grain and animation timing.
+      // Keep the original in flow so neither the track nor its scroll position moves.
+      expanded = { card, surface, quote };
+      card.appendChild(dialog);
+      dialog.appendChild(surface);
+      card.classList.add('is-expanded');
+      dialog.showModal();
+      const layers = original.getAnimations({ subtree: true });
+      for (const layer of surface.getAnimations({ subtree: true })) {
+        const source = layers.find(item => item.animationName && item.animationName === layer.animationName);
+        if (source) layer.currentTime = source.currentTime;
+      }
+      morph(false);
+    }
+
+    function closeReview() {
+      if (!expanded || closing) return;
+      closing = true;
+      dialog.classList.add('is-closing');
+      const finish = () => {
+        const { card, surface } = expanded;
+        dialog.close();
+        dialog.classList.remove('is-closing');
+        card.classList.remove('is-expanded');
+        surface.remove();
+        section.appendChild(dialog);
+        expanded = null;
+        closing = false;
+      };
+      let animation = expanded.effects?.[0];
+      if (animation?.playState === 'running') {
+        expanded.effects.forEach(effect => effect.reverse());
+      } else {
+        animation = morph(true);
+      }
+      if (animation) animation.finished.then(finish, finish);
+      else finish();
+    }
+
+    track.addEventListener('click', event => {
+      if (expanded || event.target.closest('.review-more')) return;
+      const card = event.target.closest('.review-card');
+      if (card) openReview(card);
+    });
+    close.addEventListener('click', closeReview);
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      closeReview();
+    });
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) closeReview();
+    });
+  }
+
   // Occasional daytime visitors. Keep the flight paths in the gaps between
   // the type, even when the name splits vertically or the copy wraps.
   function initHeroFlights() {
@@ -304,7 +578,8 @@
       joint('.swallow-head', ms => 'rotate(' + -26 * ease(ms / 430) + 'deg)');
       joint('.swallow-feet', ms => {
         const tuck = ease(ms / 310);
-        return 'rotate(' + 63 * tuck + 'deg) scaleY(' + (1 - 0.78 * tuck) + ')';
+        // Sweep the legs back just enough to keep both feet below the belly.
+        return 'rotate(' + 27 * tuck + 'deg) scaleY(' + (1 - 0.24 * tuck) + ')';
       });
       function stroke(ms, phase, lag) {
         const spread = ease(ms / 110);
@@ -434,6 +709,26 @@
     let visible = false;
     let frame, lastPaint, width, height, undergrowth;
     const blades = [];
+    let pointer = null;
+    let lastX = null;
+    let sweep = 0;
+
+    function brush(event) {
+      if (event.pointerType === 'touch' || motion.matches) return;
+      pointer = { x: event.offsetX, y: canvas.clientHeight - event.offsetY };
+    }
+
+    function release() {
+      pointer = null;
+      lastX = null;
+      sweep = 0;
+    }
+
+    canvas.addEventListener('pointerenter', brush);
+    canvas.addEventListener('pointermove', brush, { passive: true });
+    canvas.addEventListener('pointerleave', release);
+    canvas.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
 
     function grow() {
       width = canvas.clientWidth;
@@ -471,6 +766,7 @@
             const plume = i === 0 && layer === 1 && random() < 0.52;
             const length = plume ? Math.min(size * 1.32, height - 24) : size * (0.38 + random() * 0.62);
             blades.push({
+              deflection: 0, velocity: 0,
               x: x + random() * 12, length, plume,
               spread: lean + (random() - 0.5) * (plume ? 0.26 : 0.96),
               width: plume ? 1.5 : (2.5 + random() * 4) * (1 + layer * 0.31),
@@ -487,14 +783,36 @@
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = undergrowth;
       ctx.fillRect(0, 0, width, height);
+      if (pointer) {
+        const dx = pointer.x - (lastX ?? pointer.x);
+        sweep = sweep * 0.7 + Math.max(-1, Math.min(1, dx / 18)) * 0.3;
+        lastX = pointer.x;
+      }
+      const radius = Math.min(110, height * 0.25);
       for (const b of blades) {
         // Nearby blades share a travelling gust. Only the tips flutter independently.
         const wind = 0.105 * Math.sin(time * 1.5 - b.x / 170)
           + 0.055 * Math.sin(time * 2.4 - b.x / 64) + 0.018 * Math.sin(time * 3 + b.phase);
-        const bend = b.spread + wind;
+        const natural = b.spread + wind;
+        const curve = 0.22 * b.spread + 0.07 * wind;
+        let target = 0;
+        if (pointer) {
+          // Sample the unpressed stem at pointer height to avoid feedback jitter.
+          const tip = b.length * (1 - 0.55 * natural * natural);
+          const t = Math.min(1, pointer.y / tip);
+          const stemX = b.x + b.length * t * (2 * (1 - t) * curve + t * natural);
+          const dx = (stemX - pointer.x) / radius;
+          const dy = Math.max(0, pointer.y - tip) / radius;
+          const influence = Math.max(0, 1 - dx * dx - dy * dy);
+          target = influence * influence * (0.33 * Math.tanh(dx * 6) + 0.48 * sweep);
+        }
+        // A damped spring keeps roots planted while the tips rebound.
+        b.velocity = (b.velocity + (target - b.deflection) * 0.2) * 0.63;
+        b.deflection += b.velocity;
+        const bend = Math.max(-0.95, Math.min(0.95, natural + b.deflection));
         const x = b.x + b.length * bend;
         const y = b.length * (1 - 0.55 * bend * bend);
-        const cx = b.x + b.length * (0.22 * b.spread + 0.07 * wind);
+        const cx = b.x + b.length * (curve + 0.32 * b.deflection);
         const cy = b.length * 0.62;
         ctx.fillStyle = b.color;
         ctx.beginPath();
@@ -532,6 +850,7 @@
 
     function sync() {
       cancelAnimationFrame(frame);
+      release();
       if (!visible || document.hidden) return;
       grow();
       lastPaint = performance.now();
@@ -813,7 +1132,7 @@
 
     function clearHover() { setActiveCard(null); }
 
-    // The event target is the frontmost painted card, including folded slides.
+    // Use the painted target so hover follows the visible card.
     vpEl.addEventListener('mousemove', event => {
       if (event.buttons || vpEl.classList.contains('is-dragging') || !pointerHoverIntent.allow()) {
         clearHover();
@@ -1297,15 +1616,11 @@
     slide.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(bindCarouselImageReadyState);
   }
 
-  function initCarousel(carousel) {
-    const viewport = carousel.querySelector('.carousel-viewport');
-    const slides = Array.from(viewport.querySelectorAll('.carousel-slide'));
-    const heading = carousel.previousElementSibling.querySelector('h2');
-    const pagination = document.createElement('div');
-    pagination.className = 'project-pagination';
-    pagination.setAttribute('role', 'group');
-    pagination.setAttribute('aria-labelledby', heading.id);
-    heading.after(pagination);
+  // One motion model for the project and recommendation rows. Keep the native
+  // scroller for touch and trackpads, and move only the artwork during tilt.
+  function initCardRow(section, viewport, slides, id) {
+    const reviews = id === 'reviews';
+    const heading = section.querySelector('.work-section-head h2');
     viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region');
     viewport.setAttribute('aria-roledescription', 'carousel');
@@ -1313,28 +1628,70 @@
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
+    const loop = slides.length >= 4;
+    // Several narrow reviews can be visible together. Keep enough cards ahead
+    // for a full viewport, including during a continuous drag.
+    const rotateAt = reviews && slides.length >= 7 ? Math.floor(slides.length / 2) + 2 : slides.length - 2;
+    if (reviews && loop) viewport.classList.add('is-looping');
+    let first = 0;
+    const wrap = index => (index + slides.length) % slides.length;
 
     function position(index) {
-      return slides[index].offsetLeft - slides[0].offsetLeft;
+      return slides[index].offsetLeft - slides[first].offsetLeft;
+    }
+
+    // Rotate offscreen cards without detaching videos or changing project IDs.
+    function makeRoom(index, before = 1) {
+      const left = viewport.scrollLeft;
+      const oldPosition = position(index);
+      // Keep native snapping out of the intermediate layout until the same
+      // card is back at its original screen coordinate.
+      viewport.classList.add('is-reordering');
+      first = wrap(index - before);
+      slides.forEach((slide, i) => { slide.style.order = wrap(i - first); });
+      const shift = position(index) - oldPosition;
+      if (drag) drag.left += shift;
+      lastX += shift;
+      viewport.scrollTo({ left: left + shift, behavior: 'instant' });
+      viewport.classList.remove('is-reordering');
     }
 
     function select(index, action) {
-      index = Math.max(0, Math.min(slides.length - 1, index));
+      index = loop ? wrap(index) : Math.max(0, Math.min(slides.length - 1, index));
+      // Keep both endpoints of a long jump in the scrollable part of the row.
+      if (reviews && loop && wrap(index - first) >= rotateAt) {
+        const back = wrap(current - index);
+        makeRoom(current, back <= slides.length / 2 ? back + 1 : 1);
+      } else if (loop && index === wrap(first - 1)) {
+        makeRoom(current, wrap(current - first) === 1 ? 2 : 1);
+      }
+      if (reviews && action !== 'auto') resetProgress();
       viewport.scrollTo({ left: position(index), behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+      if (reviews && current === index) schedule();
+      if (reviews || action === 'auto') return;
       trackEvent('carousel-engagement', {
-        carousel: carousel.id === 'workCarousel' ? 'work' : 'side-projects',
+        carousel: id === 'workCarousel' ? 'work' : 'side-projects',
         slide: getCarouselCardTitle(slides[index]), action: action
       });
     }
 
-    const buttons = slides.map(function(slide, index) {
-      slide.id = carousel.id + '-project-' + (index + 1);
+    const pagination = document.createElement('div');
+    pagination.className = 'project-pagination';
+    pagination.setAttribute('role', 'group');
+    pagination.setAttribute('aria-labelledby', heading.id);
+    heading.after(pagination);
+    const buttons = slides.map((slide, index) => {
+      slide.id = id + (reviews ? '-card-' : '-project-') + (index + 1);
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('aria-controls', slide.id);
-      button.setAttribute('aria-label', 'Show ' + getCarouselCardTitle(slide));
+      const label = reviews
+        ? 'recommendation from ' + slide.querySelector('.review-byline > span').firstChild.textContent
+        : getCarouselCardTitle(slide);
+      button.setAttribute('aria-label', 'Show ' + label);
       button.setAttribute('aria-current', String(index === 0));
-      button.addEventListener('click', function() { select(index, 'pagination'); });
+      if (reviews) button.appendChild(document.createElement('span'));
+      button.addEventListener('click', () => select(index, 'pagination'));
       pagination.appendChild(button);
       return button;
     });
@@ -1347,89 +1704,155 @@
       return nearest;
     }
 
-    const foldCards = window.matchMedia('(min-width: 769px) and (prefers-reduced-motion: no-preference)');
-    const planes = slides.map(slide => slide.querySelector('.project-card-plane'));
-    let frame = 0;
+    // Wait while someone is reading, interacting, or viewing a detail sheet.
+    const sheet = document.getElementById('assetLightbox');
+    const dialog = document.querySelector('.review-dialog');
+    let inView = false;
+    let hovering = false;
+    let direction = 1;
+    let timer;
+    let drag = null;
+    let touching = false;
 
+    const interval = 6500;
+    let progress;
+
+    function resetProgress() {
+      if (!progress) return;
+      progress.onfinish = null;
+      progress.cancel();
+      progress = null;
+    }
+
+    function advance() {
+      if (loop) return select(current + 1, 'auto');
+      if (current === slides.length - 1) direction = -1;
+      if (current === 0) direction = 1;
+      select(current + direction, 'auto');
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      if (reducedMotion.matches) resetProgress();
+      if (!inView || hovering || touching || drag || reducedMotion.matches ||
+          document.hidden || dialog?.open || (sheet && !sheet.hidden) ||
+          section.matches(':has(:focus-visible)') || slides.length < 2) {
+        if (progress && progress.playState === 'running') progress.pause();
+        return;
+      }
+      if (!reviews) {
+        timer = setTimeout(advance, interval);
+        return;
+      }
+      // The fill itself is the clock. Pausing and resuming preserves elapsed time.
+      if (!progress) {
+        progress = buttons[current].firstElementChild.animate(
+          [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+          { duration: interval, fill: 'forwards' }
+        );
+        progress.onfinish = advance;
+      } else if (progress.playState === 'paused') {
+        progress.play();
+      }
+    }
+
+    new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio >= 0.35;
+      schedule();
+    }, { threshold: 0.35 }).observe(viewport);
+    if (sheet) new MutationObserver(schedule).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+    if (dialog) new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    document.addEventListener('visibilitychange', schedule);
+    reducedMotion.addEventListener('change', schedule);
+    const hoverArea = reviews ? viewport : section;
+    hoverArea.addEventListener('pointerenter', event => {
+      hovering = event.pointerType === 'mouse';
+      schedule();
+    });
+    hoverArea.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+    section.addEventListener('focusin', schedule);
+    section.addEventListener('focusout', () => requestAnimationFrame(schedule));
+    viewport.addEventListener('touchstart', () => { touching = true; schedule(); }, { passive: true });
+    function releaseTouch() { touching = false; schedule(); }
+    viewport.addEventListener('touchend', releaseTouch);
+    viewport.addEventListener('touchcancel', releaseTouch);
+
+    let lastX = viewport.scrollLeft;
+    let lastTime = performance.now();
+    let settle;
+    let rotateTimer;
+    function rotateAtEdge() {
+      if (drag || touching) return;
+      const index = nearestSlide();
+      const slot = wrap(index - first);
+      if (slot === 0 && Math.abs(viewport.scrollLeft - position(index)) < 2) makeRoom(index);
+    }
+    if (loop) {
+      if ('onscrollend' in viewport) {
+        viewport.addEventListener('scrollend', rotateAtEdge);
+      } else {
+        viewport.addEventListener('scroll', () => {
+          clearTimeout(rotateTimer);
+          rotateTimer = setTimeout(rotateAtEdge, 120);
+        }, { passive: true });
+      }
+    }
     function renderCarousel() {
-      frame = 0;
-      const left = viewport.scrollLeft;
+      let left = viewport.scrollLeft;
       const nearest = nearestSlide(left);
+      if (loop && left >= position(wrap(first + rotateAt)) - 1 && left > 0) {
+        makeRoom(nearest);
+        left = viewport.scrollLeft;
+      }
       if (nearest !== current) {
+        resetProgress();
         buttons[current].setAttribute('aria-current', 'false');
         current = nearest;
         buttons[current].setAttribute('aria-current', 'true');
       }
+      schedule();
+      const now = performance.now();
+      const speed = (lastX - left) / Math.min(34, Math.max(8, now - lastTime));
+      lastTime = now;
+      lastX = left;
+      const width = viewport.clientWidth;
+      if (!width || reducedMotion.matches || !speed) return;
 
-      if (!foldCards.matches) {
-        for (const plane of planes) {
-          if (plane.style.transform) plane.style.removeProperty('transform');
-        }
-        return;
-      }
-
-      // The slide remains the native snap target. Only its artwork folds, so the
-      // hit area, perspective and overlap can move without shifting the snap points.
-      const inset = slides[0].offsetLeft;
-      const width = slides[0].offsetWidth;
-      if (!width) return;
-      const stride = slides.length > 1 ? position(1) : width;
-      const gap = Math.min(stride - width, inset * 0.1);
-      const foldedWidth = Math.min(width * 0.34, inset * 0.52);
-      const exposedEdge = foldedWidth * 0.43;
-      const angle = 64;
-      const radians = angle * Math.PI / 180;
-      const scale = 0.92;
-      const perspective = width * 2.6;
-      const projectedWidth = width * scale * Math.cos(radians) /
-        (1 + width * scale * Math.sin(radians) / perspective);
-
-      planes.forEach(function(plane, index) {
-        const distance = left - index * stride;
-        if (distance <= 0) {
-          if (plane.style.transform) plane.style.removeProperty('transform');
-          return;
-        }
-        const depth = distance / stride;
-        const progress = Math.min(1, depth);
-        // Keep each older card one exposed edge behind the newer card.
-        const setback = progress * (foldedWidth + gap) + Math.max(0, depth - 1) * exposedEdge;
-        const shift = distance - setback;
-        const flatten = 1 + progress * (foldedWidth / projectedWidth - 1);
-        const size = 1 + progress * (scale - 1);
-        plane.style.transform = 'translateX(' + shift + 'px) scaleX(' + flatten + ') ' +
-          'perspective(' + perspective + 'px) rotateY(' + angle * progress + 'deg) scale(' + size + ')';
+      // A stronger lean at the edges, easing back to flat when motion stops.
+      const tilt = Math.max(-9, Math.min(9, speed * 3.2));
+      const centers = slides.map(slide => (slide.offsetLeft + slide.offsetWidth / 2 - left) / width);
+      slides.forEach((slide, index) => {
+        const edge = Math.abs(centers[index] - 0.5);
+        if (edge <= 1) slide.style.setProperty('--carousel-tilt', (tilt * (0.55 + edge)).toFixed(2) + 'deg');
       });
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        slides.forEach(slide => slide.style.removeProperty('--carousel-tilt'));
+      }, 65);
     }
+    viewport.addEventListener('scroll', renderCarousel, { passive: true });
+    new ResizeObserver(renderCarousel).observe(viewport);
+    renderCarousel();
 
-    function scheduleRender() {
-      if (!frame) frame = requestAnimationFrame(renderCarousel);
-    }
-
-    viewport.addEventListener('scroll', scheduleRender, { passive: true });
-    new ResizeObserver(scheduleRender).observe(viewport);
-    foldCards.addEventListener('change', scheduleRender);
-    scheduleRender();
-
-    carousel.parentElement.addEventListener('keydown', function(event) {
+    section.addEventListener('keydown', function(event) {
       const buttonIndex = buttons.indexOf(event.target);
       if (event.target !== viewport && buttonIndex < 0) return;
       const from = buttonIndex < 0 ? current : buttonIndex;
       const destinations = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: slides.length - 1 };
       if (!(event.key in destinations)) return;
       event.preventDefault();
-      const index = Math.max(0, Math.min(slides.length - 1, destinations[event.key]));
+      const index = loop ? wrap(destinations[event.key]) : Math.max(0, Math.min(slides.length - 1, destinations[event.key]));
       if (buttonIndex >= 0) buttons[index].focus({ preventScroll: true });
       select(index, 'keyboard');
     });
 
     // Touch and trackpad gestures use the native scroller. Add grab-to-scroll for mice.
-    let drag = null;
     let suppressClick = false;
     viewport.addEventListener('pointerdown', function(event) {
       suppressClick = false;
       if (event.pointerType !== 'mouse' || event.button !== 0) return;
       drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft, lastX: event.clientX, time: event.timeStamp, velocity: 0, active: false };
+      schedule();
     });
     viewport.addEventListener('dragstart', function(event) { event.preventDefault(); });
     viewport.addEventListener('pointermove', function(event) {
@@ -1456,6 +1879,7 @@
       const momentum = releasedMoving && !reducedMotion.matches ? drag.velocity * 160 : 0;
       const index = nearestSlide(viewport.scrollLeft + momentum);
       drag = null;
+      schedule();
       viewport.classList.remove('is-dragging');
       if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
       if (wasDragging) {
@@ -1463,15 +1887,21 @@
         select(index, 'drag');
       }
     }
-    viewport.addEventListener('pointerup', endDrag);
-    viewport.addEventListener('pointercancel', endDrag);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     viewport.addEventListener('lostpointercapture', endDrag);
-    viewport.addEventListener('click', function(event) {
-      if (!suppressClick || event.detail === 0) return;
+    section.addEventListener('click', function(event) {
+      if (!suppressClick || event.detail === 0 || !viewport.contains(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       suppressClick = false;
     }, true);
+  }
+
+  function initCarousel(carousel) {
+    const viewport = carousel.querySelector('.carousel-viewport');
+    const slides = Array.from(viewport.querySelectorAll('.carousel-slide'));
+    initCardRow(carousel.parentElement, viewport, slides, carousel.id);
     viewport.addEventListener('touchmove', function() { touchDidMove = true; }, { passive: true });
     initCarouselPointerHover(carousel, viewport);
 
@@ -1480,14 +1910,15 @@
         if (entry.isIntersecting) ensureCarouselSlideMediaPlaying(entry.target);
         else pauseCarouselSlideMedia(entry.target);
       });
-    }, { threshold: 0.05 });
+    }, { scrollMargin: '0px 50%', threshold: 0.05 });
     slides.forEach(function(slide) { media.observe(slide); });
   }
 
   document.querySelectorAll('.carousel--work').forEach(initCarousel);
+  initReviews();
 
   // The pagination is part of the heading height used to center the hero.
-  // Measure after both carousels have inserted it, before the first word paints.
+  // Measure after the carousels have inserted it, before the first word paints.
   if (root.classList.contains('blurb-reveal-done')) {
     runLayoutWorkPeek();
   } else {
@@ -1983,9 +2414,17 @@
   var fabNav = document.getElementById('fabNav');
   var fabNavTrack = document.getElementById('fabNavTrack');
   var fabNavIndicator = document.getElementById('fabNavIndicator');
+  var cardRows = Array.from(document.querySelectorAll('.main > .work-section'), function(section) {
+    return {
+      sideProjects: section.classList.contains('work-section--side'),
+      heading: section.querySelector('.work-section-head'),
+      card: section.querySelector('.carousel-slide, .review-card')
+    };
+  });
   var pageSections = [
-    { id: 'work', label: 'Selected Work' },
-    { id: 'side-projects', label: 'Side projects & prototypes', shortLabel: 'Side Projects' }
+    { id: 'work', label: 'Selected work' },
+    { id: 'side-projects', label: 'Side projects' },
+    { id: 'about', label: 'About me', shortLabel: 'About' }
   ];
 
   function getCurrentSectionIndex() {
@@ -2038,10 +2477,9 @@
     }
 
     indicator.hidden = false;
-    var trackRect = track.getBoundingClientRect();
-    var activeRect = activeEl.getBoundingClientRect();
-    indicator.style.width = activeRect.width + 'px';
-    indicator.style.transform = 'translate3d(' + (activeRect.left - trackRect.left) + 'px, 0, 0)';
+    // The indicator scrolls with the buttons. Use their shared track coordinates.
+    indicator.style.width = activeEl.offsetWidth + 'px';
+    indicator.style.transform = 'translate3d(' + activeEl.offsetLeft + 'px, 0, 0)';
   }
 
   function scrollFabTrackToActive(track, activeEl) {
@@ -2085,6 +2523,31 @@
     requestAnimationFrame(syncMainFabIndicator);
   });
 
+  function navCrowdsCards() {
+    if (mqMobileIntro.matches || fabNav.matches('.plan-open, :has(:focus-visible)')) return false;
+    // The fixed pill's layout position ignores its slide animation and the gradient.
+    var clearHeight = fabNav.offsetTop;
+    return cardRows.some(function(row) {
+      if (!row.heading || !row.card) return false;
+      var top = row.heading.getBoundingClientRect().top;
+      if (top > window.innerHeight / 2) return false;
+      var card = row.card.getBoundingClientRect();
+      if (card.bottom <= clearHeight) return false;
+      // Shorter side projects can fit at the top yet overlap the pill at the
+      // section's actual scroll position. Ignore the surrounding fade.
+      if (row.sideProjects) return card.top < clearHeight + fabNav.offsetHeight;
+      return card.bottom - top > clearHeight;
+    });
+  }
+
+  if (fabNav) {
+    var rowObserver = new ResizeObserver(onScrollChrome);
+    cardRows.forEach(function(row) {
+      if (row.card) rowObserver.observe(row.card);
+    });
+    fabNav.addEventListener('focusout', onScrollChrome);
+  }
+
   function updateFabNav() {
     if (!fabNav) return;
     var suspendedByCall = fabNav.classList.contains('fab-suspended-by-call');
@@ -2092,8 +2555,10 @@
     if (!root.classList.contains('blurb-reveal-done')) return;
 
     if (!suspendedByCall) {
-      fabNav.classList.remove('fab-hidden');
-      fabNav.setAttribute('aria-hidden', 'false');
+      var crowded = navCrowdsCards();
+      if (crowded) fabNav.classList.add('fab-past-intro');
+      fabNav.classList.toggle('fab-hidden', crowded);
+      fabNav.setAttribute('aria-hidden', String(crowded));
     }
 
     var activeIndex = getCurrentSectionIndex();
@@ -2514,6 +2979,111 @@
   bindAnchorLinks(fabNav);
   bindAnchorLinks(document.getElementById('sidebarNav'));
 
+  (function initHousePlan() {
+    const toggle = document.getElementById('planToggle');
+    const plan = document.getElementById('housePlan');
+    const shade = document.querySelector('.plan-shade');
+    if (!toggle || !plan || !shade || !fabNav) return;
+
+    // The scrolling track clips its children, so anchor the tip just outside it.
+    const tip = document.getElementById('planTipBubble');
+    const dismiss = tip.querySelector('.plan-tip-dismiss');
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('homeTipDismissed') === 'true'; } catch (e) {}
+    const track = toggle.parentElement;
+    function positionTip() {
+      if (dismissed) {
+        tip.hidden = true;
+        toggle.removeAttribute('aria-describedby');
+        return;
+      }
+      const icon = toggle.getBoundingClientRect();
+      const bounds = track.getBoundingClientRect();
+      const center = icon.left + icon.width / 2;
+      tip.hidden = center < bounds.left || center > bounds.right;
+      if (tip.hidden) return;
+      const inset = tip.offsetWidth / 2 + 8;
+      const x = Math.max(inset, Math.min(center, window.innerWidth - inset));
+      tip.style.setProperty('--tip-center', (x - fabNav.getBoundingClientRect().left) + 'px');
+      tip.style.setProperty('--tip-offset', (center - x) + 'px');
+    }
+    dismiss.addEventListener('click', () => {
+      dismissed = true;
+      try { localStorage.setItem('homeTipDismissed', 'true'); } catch (e) {}
+      positionTip();
+      toggle.focus({preventScroll:true});
+    });
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(positionTip);
+      observer.observe(track);
+      observer.observe(tip);
+    }
+    track.addEventListener('scroll', positionTip, { passive: true });
+    window.addEventListener('resize', positionTip);
+    positionTip();
+
+    // Each light map spans the whole plan. Use the rendered bounds so the
+    // light stays under the pointer even while the plan scales into view.
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    let lightFrame = 0;
+    let pointer;
+    function updateLight() {
+      lightFrame = 0;
+      const bounds = plan.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const x = (pointer.clientX - bounds.left) / bounds.width;
+      const y = (pointer.clientY - bounds.top) / bounds.height;
+      pointer.room.style.setProperty('--light-at', (100 * x).toFixed(2) + '% ' + (100 * y).toFixed(2) + '%');
+    }
+    plan.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse' || !motion.matches) return;
+      const room = event.target.closest('.plan-room');
+      if (!room) return;
+      pointer = { room, clientX: event.clientX, clientY: event.clientY };
+      if (!lightFrame) lightFrame = requestAnimationFrame(updateLight);
+    });
+
+    function setOpen(open) {
+      const restoreFocus = !open && (plan.contains(document.activeElement) || shade.contains(document.activeElement));
+      if (open) {
+        const icon = toggle.getBoundingClientRect();
+        plan.style.setProperty('--plan-origin', (icon.left + icon.width / 2 - window.innerWidth / 2) + 'px');
+      } else if (lightFrame) {
+        cancelAnimationFrame(lightFrame);
+        lightFrame = 0;
+      }
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open || dismissed) toggle.removeAttribute('aria-describedby');
+      else toggle.setAttribute('aria-describedby', 'planTip');
+      plan.toggleAttribute('inert', !open);
+      shade.toggleAttribute('inert', !open);
+      track.toggleAttribute('inert', open);
+      fabNav.classList.toggle('plan-open', open);
+      if (!open) positionTip();
+      if (restoreFocus) toggle.focus({ preventScroll: true });
+    }
+
+    toggle.addEventListener('click', event => {
+      setOpen(plan.hasAttribute('inert'));
+      if (!plan.hasAttribute('inert') && event.detail === 0) plan.querySelector('a').focus({ preventScroll: true });
+    });
+    document.addEventListener('click', event => {
+      if (plan.hasAttribute('inert') || toggle.contains(event.target)) return;
+      setOpen(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || plan.hasAttribute('inert')) return;
+      setOpen(false);
+      toggle.focus({ preventScroll: true });
+    });
+    document.addEventListener('focusin', event => {
+      if (!plan.hasAttribute('inert') && !fabNav.contains(event.target) && !shade.contains(event.target)) setOpen(false);
+    });
+    window.addEventListener('scroll', () => {
+      if (!plan.hasAttribute('inert')) setOpen(false);
+    }, { passive: true });
+  })();
+
   var scrollChromeRaf = false;
   var headerToneSettleTimer = null;
   var headerToneSettleDelay = mqMobileIntro.matches ? 300 : 260;
@@ -2790,6 +3360,8 @@
 
     var follower = document.getElementById('blurbNameCursorFollower');
     if (!follower) return;
+    // Keep it mounted so the portrait can transition in and out.
+    follower.hidden = false;
 
     var active = false;
     var rafId = null;
@@ -2806,24 +3378,22 @@
       y = clientY;
       if (rafId) return;
       rafId = requestAnimationFrame(function() {
-        follower.style.left = x + 'px';
-        follower.style.top = y + 'px';
+        follower.style.translate = 'calc(' + x + 'px - 50%) calc(' + y + 'px - 50%)';
         rafId = null;
       });
     }
 
     function show(clientX, clientY) {
       active = true;
-      follower.hidden = false;
-      follower.classList.add('is-visible');
       setPosition(clientX, clientY);
+      follower.classList.add('is-visible');
     }
 
     function hide() {
       active = false;
       follower.classList.remove('is-visible');
-      follower.hidden = true;
     }
+    window.addEventListener('blur', hide);
 
     document.addEventListener('mouseover', function(e) {
       if (!isTarget(e.target)) return;
@@ -3199,6 +3769,8 @@
       workSwitcherTrack.querySelectorAll('.asset-lightbox-work-switcher__btn').forEach(function(btn) {
         var isActive = btn.dataset.workCardId === activeId;
         btn.classList.toggle('is-active', isActive);
+        if (isActive) btn.setAttribute('aria-current', 'true');
+        else btn.removeAttribute('aria-current');
         if (isActive) activeBtn = btn;
       });
 
@@ -3470,12 +4042,9 @@
         workSwitcherTrack.appendChild(btn);
       });
 
-      if (workSwitcherTrack) {
-        workSwitcherTrack.addEventListener('scroll', syncWorkSwitcherIndicator, { passive: true });
-      }
-
       window.addEventListener('resize', function() {
         if (!lightbox.classList.contains('is-open')) return;
+        scrollFabTrackToActive(workSwitcherTrack, workSwitcherTrack.querySelector('.is-active'));
         syncWorkSwitcherIndicator();
         syncLightboxContentAlignment();
       });
