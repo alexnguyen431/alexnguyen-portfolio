@@ -77,6 +77,7 @@
     toggle.addEventListener('click', () => {
       const next = (requestedTheme || root.getAttribute('data-theme')) === 'dark' ? 'light' : 'dark';
       switchTheme(next);
+      trackEvent('theme-change', { theme: next });
     });
   }
 
@@ -137,6 +138,7 @@
     button.addEventListener('click', () => {
       enabled = !enabled;
       button.setAttribute('aria-checked', String(enabled));
+      trackEvent('sound-change', { enabled });
       try { localStorage.setItem('linkSounds', enabled ? 'on' : 'off'); } catch (e) {}
       if (enabled) {
         prepare();
@@ -229,11 +231,48 @@
     return 'other';
   }
 
+  // Use stable content IDs. Never send mail addresses, quotes or link URLs.
   document.addEventListener('click', function(e) {
-    var link = e.target.closest('a[href^="mailto:"]');
+    const link = e.target.closest('a[href]');
     if (!link) return;
-    trackEvent('email-click', { location: getEmailClickLocation(link) });
+    const sheet = link.closest('.project-sheet-summary');
+    if (link.protocol === 'mailto:') {
+      trackEvent('email-click', sheet
+        ? { location: 'case-study', id: sheet.dataset.projectId }
+        : { location: getEmailClickLocation(link) });
+    } else if (link.matches('.side-project-link')) {
+      trackEvent('project-link', {
+        id: sheet ? sheet.dataset.projectId : getCarouselCardId(link.closest('.side-project-card')),
+        location: sheet ? 'sheet' : 'card',
+        action: link.matches('.side-project-read-more') ? 'read-more' : link.hostname === 'apps.apple.com' ? 'download' : 'visit'
+      });
+    } else if (link.matches('.review-more')) {
+      trackEvent('review-link', {
+        id: link.closest('.review-card')?.id,
+        location: link.closest('.review-dialog') ? 'expanded' : 'card'
+      });
+    } else if (link.matches('.plan-room, .fab-nav__link, .footer-follow a, .footer-bio')) {
+      trackEvent('navigation-click', {
+        location: link.matches('.plan-room') ? 'house' : link.closest('.site-footer') ? 'footer' : 'fab-nav',
+        destination: link.hash.slice(1) || (link.hostname === 'www.instagram.com' ? 'instagram' : 'linkedin')
+      });
+    }
   });
+
+  // Count each section once per page, even when a carousel repeatedly scrolls.
+  function trackSectionViews() {
+    if (isLocalhost() || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio < .5) continue;
+        observer.unobserve(entry.target);
+        trackEvent('section-view', { section: entry.target.id });
+      }
+    }, { threshold: .5 });
+    document.querySelectorAll('#work, #side-projects, #about, #reviews').forEach(el => observer.observe(el));
+  }
+  if (root.classList.contains('blurb-reveal-done')) trackSectionViews();
+  else window.addEventListener('blurb-reveal-complete', trackSectionViews, { once: true });
 
   (function initHeroEmailHoverTracking() {
     var heroEmail = document.querySelector('.hero-email-button');
@@ -375,6 +414,60 @@
     requestAnimationFrame(playHeroIntro);
   }
 
+  (function initAboutSummary() {
+    const button = document.querySelector('.about-toggle');
+    if (!button) return;
+    const full = document.getElementById('aboutFull');
+    const summary = document.getElementById('aboutSummary');
+    const content = full.parentElement;
+    const heading = document.getElementById('about');
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const easing = 'cubic-bezier(.22, 1, .36, 1)';
+    let animations = [];
+    button.hidden = false;
+
+    button.addEventListener('click', () => {
+      const expand = button.getAttribute('aria-expanded') === 'false';
+      const previous = expand ? summary : full;
+      const next = expand ? full : summary;
+      const animate = motion.matches && content.animate;
+      const height = content.getBoundingClientRect().height;
+      animations.forEach(animation => animation.cancel());
+      animations = [];
+
+      // Keep the start of the new copy in view on short screens.
+      if (heading.getBoundingClientRect().top < 0) {
+        heading.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' });
+      }
+      button.setAttribute('aria-expanded', String(expand));
+      button.querySelector('span').textContent = expand ? 'TL;DR' : 'Full bio';
+      trackEvent('about-toggle', { view: expand ? 'full' : 'summary' });
+      next.removeAttribute('inert');
+      next.hidden = false;
+      if (!animate) {
+        previous.hidden = true;
+        return;
+      }
+
+      // Take the outgoing text out of the layout while it fades away.
+      previous.setAttribute('inert', '');
+      const exit = previous.animate([
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: 'translateY(-5px)' }
+      ], { duration: 120, easing: 'ease-out' });
+      exit.onfinish = () => { if (previous.hasAttribute('inert')) previous.hidden = true; };
+      const target = content.getBoundingClientRect().height;
+      animations.push(exit, content.animate([{ height: height + 'px' }, { height: target + 'px' }],
+        { duration: 460, delay: 65, easing, fill: 'backwards' }));
+      next.querySelectorAll('p, li').forEach((line, index) => {
+        animations.push(line.animate([
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'none' }
+        ], { duration: 320, delay: 100 + index * 38, easing, fill: 'backwards' }));
+      });
+    });
+  })();
+
   function initReviewPressure(track) {
     const enabled = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
     let active;
@@ -493,6 +586,7 @@
       dialog.appendChild(surface);
       card.classList.add('is-expanded');
       dialog.showModal();
+      trackEvent('review-open', { id: card.id });
       const layers = original.getAnimations({ subtree: true });
       for (const layer of surface.getAnimations({ subtree: true })) {
         const source = layers.find(item => item.animationName && item.animationName === layer.animationName);
@@ -1641,38 +1735,52 @@
     }
 
     // Rotate offscreen cards without detaching videos or changing project IDs.
+    let restoreSnap;
     function makeRoom(index, before = 1) {
+      const newFirst = wrap(index - before);
+      if (newFirst === first) return;
       const left = viewport.scrollLeft;
       const oldPosition = position(index);
-      // Keep native snapping out of the intermediate layout until the same
-      // card is back at its original screen coordinate.
+      // Keep snapping off through a paint. Otherwise the browser can snap
+      // back to the previous card as it processes the new flex order.
+      cancelAnimationFrame(restoreSnap);
       viewport.classList.add('is-reordering');
-      first = wrap(index - before);
+      first = newFirst;
       slides.forEach((slide, i) => { slide.style.order = wrap(i - first); });
       const shift = position(index) - oldPosition;
       if (drag) drag.left += shift;
       lastX += shift;
       viewport.scrollTo({ left: left + shift, behavior: 'instant' });
-      viewport.classList.remove('is-reordering');
+      restoreSnap = requestAnimationFrame(() => {
+        restoreSnap = requestAnimationFrame(() => viewport.classList.remove('is-reordering'));
+      });
+    }
+
+    let gesture;
+    function trackSelection(index, action) {
+      trackEvent('carousel-engagement', {
+        carousel: reviews ? 'reviews' : id === 'workCarousel' ? 'work' : 'side-projects',
+        slide: reviews ? slides[index].id : getCarouselCardTitle(slides[index]), action
+      });
     }
 
     function select(index, action) {
+      gesture = null;
       index = loop ? wrap(index) : Math.max(0, Math.min(slides.length - 1, index));
-      // Keep both endpoints of a long jump in the scrollable part of the row.
-      if (reviews && loop && wrap(index - first) >= rotateAt) {
-        const back = wrap(current - index);
-        makeRoom(current, back <= slides.length / 2 ? back + 1 : 1);
-      } else if (loop && index === wrap(first - 1)) {
-        makeRoom(current, wrap(current - first) === 1 ? 2 : 1);
+      // Prepare both endpoints before scrolling, including last → first.
+      // Never start a smooth scroll whose target would be moved mid-flight.
+      if (loop) {
+        const forward = wrap(index - current);
+        const delta = forward <= slides.length / 2 ? forward : forward - slides.length;
+        const targetSlot = wrap(current - first) + delta;
+        if (targetSlot < 0 || targetSlot > rotateAt) {
+          makeRoom(current, delta < 0 ? 1 - delta : Math.min(1, rotateAt - delta));
+        }
       }
       if (reviews && action !== 'auto') resetProgress();
       viewport.scrollTo({ left: position(index), behavior: reducedMotion.matches ? 'instant' : 'smooth' });
       if (reviews && current === index) schedule();
-      if (reviews || action === 'auto') return;
-      trackEvent('carousel-engagement', {
-        carousel: id === 'workCarousel' ? 'work' : 'side-projects',
-        slide: getCarouselCardTitle(slides[index]), action: action
-      });
+      if (action !== 'auto') trackSelection(index, action);
     }
 
     const pagination = document.createElement('div');
@@ -1772,7 +1880,16 @@
     hoverArea.addEventListener('pointerleave', () => { hovering = false; schedule(); });
     section.addEventListener('focusin', schedule);
     section.addEventListener('focusout', () => requestAnimationFrame(schedule));
-    viewport.addEventListener('touchstart', () => { touching = true; schedule(); }, { passive: true });
+    viewport.addEventListener('touchstart', () => {
+      touching = true;
+      gesture = { start: current, action: 'swipe' };
+      schedule();
+    }, { passive: true });
+    viewport.addEventListener('wheel', event => {
+      if (!gesture && (event.deltaX || event.shiftKey) && !event.ctrlKey) {
+        gesture = { start: current, action: 'wheel' };
+      }
+    }, { passive: true });
     function releaseTouch() { touching = false; schedule(); }
     viewport.addEventListener('touchend', releaseTouch);
     viewport.addEventListener('touchcancel', releaseTouch);
@@ -1781,26 +1898,31 @@
     let lastTime = performance.now();
     let settle;
     let rotateTimer;
-    function rotateAtEdge() {
+    function settleRow() {
       if (drag || touching) return;
       const index = nearestSlide();
+      if (gesture && gesture.start !== index) trackSelection(index, gesture.action);
+      gesture = null;
+      if (!loop) return;
       const slot = wrap(index - first);
-      if (slot === 0 && Math.abs(viewport.scrollLeft - position(index)) < 2) makeRoom(index);
+      if (Math.abs(viewport.scrollLeft - position(index)) > 2) return;
+      // Once the last card settles, put card one immediately to its right.
+      if (slot === 0 || slot >= rotateAt || index === slides.length - 1) makeRoom(index);
     }
-    if (loop) {
-      if ('onscrollend' in viewport) {
-        viewport.addEventListener('scrollend', rotateAtEdge);
-      } else {
-        viewport.addEventListener('scroll', () => {
-          clearTimeout(rotateTimer);
-          rotateTimer = setTimeout(rotateAtEdge, 120);
-        }, { passive: true });
-      }
+    if ('onscrollend' in viewport) {
+      viewport.addEventListener('scrollend', settleRow);
+    } else {
+      viewport.addEventListener('scroll', () => {
+        clearTimeout(rotateTimer);
+        rotateTimer = setTimeout(settleRow, 120);
+      }, { passive: true });
     }
     function renderCarousel() {
       let left = viewport.scrollLeft;
       const nearest = nearestSlide(left);
-      if (loop && left >= position(wrap(first + rotateAt)) - 1 && left > 0) {
+      // Only rebase mid-gesture if a continuous swipe goes past the buffer.
+      // A normal snap stops at the boundary and is handled by scrollend.
+      if (loop && left > position(wrap(first + rotateAt)) + 2) {
         makeRoom(nearest);
         left = viewport.scrollLeft;
       }
@@ -2416,7 +2538,6 @@
   var fabNavIndicator = document.getElementById('fabNavIndicator');
   var cardRows = Array.from(document.querySelectorAll('.main > .work-section'), function(section) {
     return {
-      sideProjects: section.classList.contains('work-section--side'),
       heading: section.querySelector('.work-section-head'),
       card: section.querySelector('.carousel-slide, .review-card')
     };
@@ -2533,9 +2654,8 @@
       if (top > window.innerHeight / 2) return false;
       var card = row.card.getBoundingClientRect();
       if (card.bottom <= clearHeight) return false;
-      // Shorter side projects can fit at the top yet overlap the pill at the
-      // section's actual scroll position. Ignore the surrounding fade.
-      if (row.sideProjects) return card.top < clearHeight + fabNav.offsetHeight;
+      // Both project carousels use the card's actual overlap with the pill.
+      if (row.card.classList.contains('carousel-slide')) return card.top < clearHeight + fabNav.offsetHeight;
       return card.bottom - top > clearHeight;
     });
   }
@@ -3009,6 +3129,7 @@
     }
     dismiss.addEventListener('click', () => {
       dismissed = true;
+      trackEvent('house-tip-dismiss');
       positionTip();
       toggle.focus({preventScroll:true});
     });
@@ -3046,6 +3167,7 @@
       const restoreFocus = !open && (plan.contains(document.activeElement) || shade.contains(document.activeElement));
       if (open) {
         const icon = toggle.getBoundingClientRect();
+        trackEvent('house-open');
         plan.style.setProperty('--plan-origin', (icon.left + icon.width / 2 - window.innerWidth / 2) + 'px');
       } else if (lightFrame) {
         cancelAnimationFrame(lightFrame);
@@ -3744,6 +3866,7 @@
       dialog.setAttribute('aria-labelledby', sheetTitle.id);
       sheetBody.scrollTop = 0;
       var activeId = getCarouselCardId(activeCard);
+      summary.dataset.projectId = activeId;
       var url = new URL(location.href);
       if (url.searchParams.get('project') !== activeId) {
         var switching = url.searchParams.has('project');

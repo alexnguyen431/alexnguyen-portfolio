@@ -850,7 +850,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 }
 
 .work-section-head .section-title,
-.about > .section-title {
+.about-heading .section-title {
   font-family: var(--font-mono);
   font-size: var(--section-title-font-size);
   font-weight: 400;
@@ -2469,6 +2469,24 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   text-wrap: pretty;
 }
 
+.about-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.about-content {
+  position: relative;
+  margin-top: var(--space-md);
+  overflow: clip;
+}
+
+.about-content > [inert] {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
 .about-copy {
   margin-top: 1em;
   color: var(--text-secondary);
@@ -2484,7 +2502,6 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
 }
 
 .about .about-intro {
-  margin-top: var(--space-md);
   font-size: 1.125em;
   line-height: 1.4;
   letter-spacing: -0.025em;
@@ -2493,6 +2510,40 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
 
 .about-availability {
   margin-top: clamp(1.75rem, 3vw, 2.5rem);
+}
+
+.about-summary {
+  max-width: 72ch;
+  padding-inline-start: 1.2em;
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .about-summary { color: #000; }
+.about-summary li + li { margin-top: .55em; }
+
+.about-toggle:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  min-height: 44px;
+  padding: .625rem 1.125rem;
+  border: 1px solid var(--border-primary);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--project-card-shadow);
+  font: 400 1rem/1.2 var(--font-body);
+  letter-spacing: -.02em;
+  cursor: pointer;
+}
+
+.about-toggle:hover { background: var(--bg-card-hover); }
+.about-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.about-toggle[aria-expanded="false"] path:first-child { opacity: 0; }
+.about-toggle[aria-expanded="false"] path:last-child { transform: translateX(-6.8px) scaleX(1.4); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .about-toggle path { transition: opacity 160ms, transform 280ms ease; }
 }
 
 /* Recommendations */

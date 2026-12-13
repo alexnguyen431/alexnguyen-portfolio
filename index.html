@@ -63,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.simpleicons.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=portfolio-v243">
+  <link rel="stylesheet" href="style.css?v=portfolio-v245">
   <script>
     (function () {
       try {
@@ -523,15 +523,35 @@
       </div>
 
       <section class="about" aria-labelledby="about">
-        <h2 class="section-title" id="about">About me</h2>
-        <p class="about-intro"><strong>I’m a Staff Product Designer who builds with AI.</strong></p>
-        <div class="about-copy">
-          <p>Originally from London, now based in Vancouver. I’ve spent over a decade designing products used by millions of people, from ads, shopping and marketplace experiences at Meta (Instagram and Facebook) to online ordering and payments at Block (Square and Cash App).</p>
-          <p>I started my career in product management, which still shapes how I approach design today. I care as much about identifying the right problem and measuring its impact as I do about the details of the final experience.</p>
-          <p>These days, I’m particularly interested in how AI changes the way humans interact with technology. I use Codex, Claude, and Cursor to turn ideas into working products, shipping production code across web, iOS, and Android for my own side projects and at my day job. My side projects are where I experiment with new interactions and explore ideas that catch my curiosity.</p>
-          <p>I hold an MSc in Technology Entrepreneurship from UCL (Graduated with distinction, placing 2nd in class) and was a Newton Venture Fellow at London Business School.</p>
+        <div class="about-heading">
+          <h2 class="section-title" id="about">About me</h2>
+          <button class="about-toggle" type="button" aria-controls="aboutFull" aria-expanded="true" hidden>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 5h.1M3 10h.1M3 15h.1" stroke-width="2.5"/>
+              <path d="M7 5h10M7 10h10M7 15h7" stroke-width="1.6"/>
+            </svg>
+            <span>TL;DR</span>
+          </button>
         </div>
-        <p class="about-availability"><strong>I'm currently open to Senior and Staff Product Designer roles, remote (Pacific Time-aligned) or based in Vancouver.</strong></p>
+        <div class="about-content" aria-live="polite">
+          <div id="aboutFull">
+            <p class="about-intro"><strong>I’m a Staff Product Designer who builds with AI.</strong></p>
+            <div class="about-copy">
+              <p>Originally from London, now based in Vancouver. I’ve spent over a decade designing products used by millions of people, from ads, shopping and marketplace experiences at Meta (Instagram and Facebook) to online ordering and payments at Block (Square and Cash App).</p>
+              <p>I started my career in product management, which still shapes how I approach design today. I care as much about identifying the right problem and measuring its impact as I do about the details of the final experience.</p>
+              <p>These days, I’m particularly interested in how AI changes the way humans interact with technology. I use Codex, Claude, and Cursor to turn ideas into working products, shipping production code across web, iOS, and Android for my own side projects and at my day job. My side projects are where I experiment with new interactions and explore ideas that catch my curiosity.</p>
+              <p>I hold an MSc in Technology Entrepreneurship from UCL (Graduated with distinction, placing 2nd in class) and was a Newton Venture Fellow at London Business School.</p>
+            </div>
+            <p class="about-availability"><strong>I'm currently open to Senior and Staff Product Designer roles, remote (Pacific Time-aligned) or based in Vancouver.</strong></p>
+          </div>
+          <ul class="about-summary" id="aboutSummary" hidden>
+            <li>I’m a Staff Product Designer from London, now based in Vancouver.</li>
+            <li>I’ve spent 10+ years designing products, including shopping experiences at Meta and payments at Block.</li>
+            <li>I use Codex, Claude, and Cursor to build and ship products for web, iOS, and Android.</li>
+            <li>I started in product management, earned an MSc at UCL, and was a Newton Venture Fellow at London Business School.</li>
+            <li>I’m open to Senior and Staff design roles in Vancouver or remotely on Pacific Time.</li>
+          </ul>
+        </div>
       </section>
 
       <section class="work-section reviews" aria-labelledby="reviews">
@@ -1334,7 +1354,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
     </div>
   </div>
 
-  <script src="script.js?v=portfolio-v238"></script>
+  <script src="script.js?v=portfolio-v241"></script>
   <script src="house-resident.js?v=13" defer></script>
 </body>
 </html>
