@@ -325,40 +325,6 @@
     }, { passive: true });
   })();
 
-  (function initEmployerLabels() {
-    const employers = document.querySelectorAll('.blurb-employer');
-    let active;
-    function reveal(button) {
-      if (active === button) return;
-      active?.setAttribute('aria-expanded', 'false');
-      active = button;
-      active?.setAttribute('aria-expanded', 'true');
-    }
-    for (const button of employers) {
-      const hide = () => { if (active === button) reveal(); };
-      button.addEventListener('pointerenter', event => {
-        if (event.pointerType === 'mouse') reveal(button);
-      });
-      button.addEventListener('pointerleave', event => {
-        if (event.pointerType === 'mouse') hide();
-      });
-      button.addEventListener('focus', () => {
-        if (button.matches(':focus-visible')) reveal(button);
-      });
-      button.addEventListener('blur', hide);
-      button.addEventListener('click', event => {
-        if (event.pointerType === 'mouse') reveal(button);
-        else reveal(active === button ? null : button);
-      });
-    }
-    document.addEventListener('pointerdown', event => {
-      if (active && !active.contains(event.target)) reveal();
-    });
-    document.addEventListener('keydown', event => {
-      if (active && event.key === 'Escape') reveal();
-    });
-  })();
-
   /* ----- Hero intro and transition to the rest of the site ----- */
   const mqMobileIntro = window.matchMedia('(max-width: 768px)');
   const reduceMotionIntro = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -582,7 +548,7 @@
       const card = event.target.closest('.review-card');
       if (card !== active) release();
       if (!enabled.matches || !card || card.classList.contains('is-expanded') || event.pointerType !== 'mouse' || event.buttons) return;
-      // Measure the shelf slot, keeping the pressure transform on its inner surface.
+      // Measure the outer card, keeping the pressure transform on its inner surface.
       const rect = card.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const relative = (coord, span) => Math.max(-1, Math.min(1, 2 * coord / span - 1));
@@ -602,16 +568,16 @@
     return release;
   }
 
-  function initReviewShelf(section, track, cards, dialog) {
+  function initReviewFan(section, track, cards, dialog) {
     const surfaces = cards.map(card => card.querySelector('.review-surface'));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const count = cards.length;
-    const perspective = 2.52;
-    const sideScale = .78;
+    const step = 11 * Math.PI / 180;
+    const spacing = .79;
     const wrap = n => ((n % count) + count) % count;
     const offset = (i, from) => wrap(i - from + count / 2) - count / 2;
     let position = 0, target = 0, frame = 0, drag, dragged = false;
-    let width, first, stride, angle;
+    let first, radius, clearance;
 
     const indicators = createPagination(
       section.querySelector('h2'), cards, 'reviews-card-',
@@ -663,44 +629,42 @@
     new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
     document.addEventListener('visibilitychange', schedule);
     reduced.addEventListener('change', schedule);
-    section.addEventListener('pointerenter', event => {
-      hovering = event.pointerType === 'mouse';
+    function updateHover(event) {
+      if (event.pointerType !== 'mouse') return;
+      hovering = event.type === 'pointerenter';
       schedule();
-    });
-    section.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+    }
+    for (const card of cards) {
+      card.addEventListener('pointerenter', updateHover);
+      card.addEventListener('pointerleave', updateHover);
+    }
     section.addEventListener('focusin', schedule);
     section.addEventListener('focusout', () => requestAnimationFrame(schedule));
-    track.classList.add('is-shelf');
+    track.classList.add('is-fan');
 
     function paint() {
       cards.forEach((card, i) => {
         const distance = offset(i, position);
         const n = Math.abs(distance);
-        const side = Math.sign(distance);
-        const turn = Math.min(n, 1);
-        const x = side * (first * turn + stride * Math.max(0, n - 1));
-        const scale = 1 - (1 - sideScale) * turn;
-        // Perspective local to each card keeps the two stacks symmetrical.
-        card.style.transform = 'translateX(' + x + 'px) perspective(' + (width * perspective) +
-          'px) rotateY(' + (-side * angle * turn) + 'deg) scale(' + scale + ')';
+        const angle = distance * step;
+        // Let the two centre cards clear each other as they swap stacking order.
+        const spread = n < 1 ? Math.sign(distance) * clearance * Math.sin(n * Math.PI) ** 2 : 0;
+        const x = radius * Math.sin(angle) + spread;
+        const y = radius * (1 - Math.cos(angle));
+        card.style.transform = `translate(${x}px, ${y}px) rotate(${angle}rad)`;
         card.style.zIndex = String(Math.round((count - n) * 100));
         card.style.opacity = String(Math.min(1, (count / 2 - n) * 2));
       });
     }
 
     function resize() {
-      width = cards[0].offsetWidth;
+      const width = cards[0].offsetWidth;
       if (!width) return;
-      const room = (track.clientWidth - width) / 2;
-      const gap = Math.min(width * .196, room * .23);
-      angle = Math.min(78, Math.max(69, 92 - room / width * 32));
-      const radians = angle * Math.PI / 180;
-      const half = width * sideScale * Math.cos(radians) / 2;
-      const depth = sideScale * Math.sin(radians) / (2 * perspective);
-      const inside = half / (1 + depth);
-      const outside = half / (1 - depth);
-      first = width / 2 + gap + inside;
-      stride = Math.max(12, (room - gap - inside - outside - track.clientWidth * .014) / (Math.floor(count / 2) - 1));
+      first = width * spacing;
+      radius = first / Math.sin(step);
+      const half = step / 2;
+      clearance = (width * Math.cos(half) + cards[0].offsetHeight * Math.sin(half)) / 2
+        - radius * Math.sin(half);
       paint();
     }
 
@@ -821,7 +785,7 @@
     const track = section.querySelector('.review-track');
     const cards = Array.from(track.children);
     const dialog = section.querySelector('dialog');
-    initReviewShelf(section, track, cards, dialog);
+    initReviewFan(section, track, cards, dialog);
     const backgrounds = new IntersectionObserver(entries => {
       for (const entry of entries) {
         entry.target.classList.toggle('review-in-view', entry.isIntersecting);
@@ -3368,6 +3332,7 @@
   }
 
   bindAnchorLinks(fabNav);
+  bindAnchorLinks(document.querySelector('.blurb-roles'));
   bindAnchorLinks(document.getElementById('sidebarNav'));
 
   (function initHousePlan() {

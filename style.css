@@ -662,7 +662,6 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   justify-content: center;
   gap: .85em;
   margin-block: .75em;
-  color: var(--text-tertiary);
 }
 
 .blurb-roles p {
@@ -692,6 +691,8 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   height: auto;
 }
 
+.blurb-employer:hover { opacity: 1; }
+
 .blurb-employer:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
@@ -708,13 +709,13 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   padding-left: .35em;
 }
 
-.blurb-employer[aria-expanded="true"] { grid-template-columns: 1.05em 1fr; }
-.blurb-employer[aria-expanded="true"] .blurb-reveal { opacity: 1; }
+.blurb-employer:is(:hover, :focus-visible) { grid-template-columns: 1.05em 1fr; }
+.blurb-employer:is(:hover, :focus-visible) .blurb-reveal { opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
   .blurb-employer { transition: grid-template-columns 260ms cubic-bezier(.22,.8,.28,1); }
   .blurb-reveal { transition: opacity 140ms ease; }
-  .blurb-employer[aria-expanded="true"] .blurb-reveal { transition-delay: 60ms; }
+  .blurb-employer:is(:hover, :focus-visible) .blurb-reveal { transition-delay: 60ms; }
 }
 
 /* Leave the tap targets in place when a name needs the width of the row. */
@@ -2771,32 +2772,33 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   stroke-linecap: round;
 }
 
-/* All recommendations share a row so the shelf stays still as the text changes. */
+/* A shared grid row keeps the fan centred across different quote lengths. */
 .review-track {
-  --shelf-width: min(82cqi, clamp(520px, 37cqi, 740px));
+  --review-width: min(80cqi, clamp(430px, 36cqi, 740px));
   display: flex;
   gap: 16px;
   overflow-x: auto;
-  padding: 24px calc((100% - var(--shelf-width)) / 2) 32px;
+  padding: 24px calc((100% - var(--review-width)) / 2) 32px;
   scroll-snap-type: x mandatory;
   overflow-anchor: none;
   scrollbar-width: none;
 }
-.review-track.is-shelf {
+.review-track.is-fan {
   display: grid;
-  grid-template: max-content / var(--shelf-width);
+  grid-template: max-content / var(--review-width);
   justify-content: center;
-  padding-inline: 0;
+  padding: 32px 0 clamp(58px, 9cqi, 220px);
+  isolation: isolate;
   overflow: clip;
   touch-action: pan-y pinch-zoom;
   scroll-snap-type: none;
   cursor: grab;
 }
-.is-shelf > .review-card {
+.is-fan > .review-card {
   grid-area: 1 / 1;
   cursor: pointer;
 }
-.is-shelf > .review-card:not(.is-current) > .review-surface {
+.is-fan > .review-card:not(.is-current) > .review-surface {
   pointer-events: none;
 }
 .review-track.is-dragging, .review-track.is-dragging * { cursor: grabbing; }
@@ -2807,9 +2809,9 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   --ink: #fff;
   --logo-invert: 1;
   position: relative;
-  flex: 0 0 var(--shelf-width);
+  flex: 0 0 var(--review-width);
   min-width: 0;
-  min-height: calc(var(--shelf-width) * .675);
+  min-height: calc(var(--review-width) * .675);
   scroll-snap-align: center;
   display: flex;
 }
