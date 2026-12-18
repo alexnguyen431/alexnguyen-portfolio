@@ -128,7 +128,7 @@ html {
   scroll-padding-top: var(--anchor-scroll-offset);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* Match body so iOS / overscroll doesn’t show a hairline above the page */
+  /* One continuous canvas for the hero, page gutters and work section. */
   background-color: var(--bg-primary);
   /* hidden + clip: clip avoids the “other axis becomes auto” quirk that breaks position:sticky on .sidebar */
   overflow-x: hidden;
@@ -142,7 +142,6 @@ html {
 
 body {
   font-family: var(--font-body);
-  background: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.6;
   transition: background var(--transition-base), color var(--transition-base);
@@ -2744,10 +2743,6 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
 }
 
 /* Recommendations */
-.reviews {
-  padding-bottom: var(--section-gap);
-}
-
 .review-dialog button {
   border: 0;
   background: color-mix(in srgb, currentColor 8%, transparent);
@@ -2787,8 +2782,10 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   display: grid;
   grid-template: max-content / var(--review-width);
   justify-content: center;
-  padding: 32px 0 clamp(58px, 9cqi, 220px);
+  padding: 32px 0 calc(var(--fan-drop, 9cqi) + 44px);
   isolation: isolate;
+  /* The measured padding includes visible corners. Keep the rest of the
+     arc from extending the document past the footer. */
   overflow: clip;
   touch-action: pan-y pinch-zoom;
   scroll-snap-type: none;
@@ -4544,7 +4541,6 @@ body.brand-active {
 }
 
 body.brand-active .main,
-body.brand-active .intro-screen,
 body.brand-active .work-section,
 body.brand-active .experience,
 body.brand-active .site-header-title {
@@ -5741,7 +5737,6 @@ html.blurb-reveal-done .fab:not(.fab-hidden):not(.fab-suspended-by-call) {
 html,
 body,
 .main {
-  background: var(--bg-primary);
   color: var(--text-primary);
   transition: background 0.4s ease, color 0.4s ease;
 }
@@ -5867,10 +5862,6 @@ body,
   align-items: stretch;
   gap: 0;
   padding: var(--space-md) var(--hero-inset) 0;
-  background: var(--bg-primary);
-  transition:
-    background 0.4s ease,
-    color 0.4s ease;
 }
 
 html.blurb-reveal-done .intro-screen {

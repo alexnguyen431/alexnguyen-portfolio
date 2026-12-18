@@ -572,12 +572,12 @@
     const surfaces = cards.map(card => card.querySelector('.review-surface'));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const count = cards.length;
-    const step = 11 * Math.PI / 180;
+    const maxStep = 11 * Math.PI / 180;
     const spacing = .79;
     const wrap = n => ((n % count) + count) % count;
     const offset = (i, from) => wrap(i - from + count / 2) - count / 2;
     let position = 0, target = 0, frame = 0, drag, dragged = false;
-    let first, radius, clearance;
+    let first, radius, step, clearance;
 
     const indicators = createPagination(
       section.querySelector('h2'), cards, 'reviews-card-',
@@ -660,10 +660,19 @@
     function resize() {
       const width = cards[0].offsetWidth;
       if (!width) return;
+      const height = cards[0].offsetHeight;
+      const edge = track.clientWidth / 2;
       first = width * spacing;
-      radius = first / Math.sin(step);
+      // The lower edges are tangent to a circle. Reserve its drop at the
+      // viewport edge, plus room for the shadow and pointer tilt.
+      const innerRadius = Math.max(first / Math.sin(maxStep) - height / 2, edge * 2.4);
+      radius = innerRadius + height / 2;
+      step = Math.asin(first / radius);
+      const drop = innerRadius - Math.sqrt(innerRadius ** 2 - edge ** 2);
+      track.style.setProperty('--fan-drop', Math.ceil(drop) + 'px');
+
       const half = step / 2;
-      clearance = (width * Math.cos(half) + cards[0].offsetHeight * Math.sin(half)) / 2
+      clearance = (width * Math.cos(half) + height * Math.sin(half)) / 2
         - radius * Math.sin(half);
       paint();
     }
@@ -1330,11 +1339,7 @@
       return;
     }
 
-    if (b.gradient) {
-      body.style.background = b.gradient;
-    } else {
-      body.style.background = b.bg;
-    }
+    body.style.backgroundImage = b.gradient || '';
     root.style.setProperty('--bg-primary', b.bg);
     root.style.setProperty('--bg-card', b.card);
     root.style.setProperty('--bg-card-hover', b.card);
@@ -1359,7 +1364,7 @@
   function clearBrandNow() {
     clearTimeout(brandTimeout);
     body.classList.remove('brand-active');
-    body.style.background = '';
+    body.style.backgroundImage = '';
 
     const overrides = ['--bg-primary','--bg-card','--bg-card-hover','--text-primary','--text-secondary','--text-tertiary','--border-primary','--bg-tag','--placeholder-bg','--placeholder-text','--marquee-text'];
     overrides.forEach(prop => root.style.removeProperty(prop));
@@ -1977,6 +1982,7 @@
     const loop = slides.length >= 4;
     const rotateAt = slides.length - 2;
     let first = 0;
+    let hasLeftStart = false;
     const wrap = index => (index + slides.length) % slides.length;
 
     function position(index) {
@@ -1997,7 +2003,7 @@
       first = newFirst;
       slides.forEach((slide, i) => { slide.style.order = wrap(i - first); });
       const shift = position(index) - oldPosition;
-      if (drag) drag.left += shift;
+      if (drag?.active) drag.left += shift;
       lastX += shift;
       viewport.scrollTo({ left: left + shift, behavior: 'instant' });
       restoreSnap = requestAnimationFrame(() => {
@@ -2015,6 +2021,7 @@
     }
 
     function select(index, action) {
+      stopSnap();
       gesture = null;
       index = loop ? wrap(index) : Math.max(0, Math.min(slides.length - 1, index));
       // Prepare both endpoints before scrolling, including last → first.
@@ -2052,6 +2059,7 @@
     let direction = 1;
     let timer;
     let drag = null;
+    let snapFrame = 0;
     let touching = false;
 
     const interval = 6500;
@@ -2074,7 +2082,7 @@
     function schedule() {
       clearTimeout(timer);
       if (reducedMotion.matches) resetProgress();
-      if (!inView || hovering || touching || drag || reducedMotion.matches ||
+      if (!inView || hovering || touching || drag || snapFrame || reducedMotion.matches ||
           document.hidden || dialog?.open || (sheet && !sheet.hidden) ||
           section.matches(':has(:focus-visible)') || slides.length < 2) {
         if (progress && progress.playState === 'running') progress.pause();
@@ -2116,12 +2124,14 @@
     section.addEventListener('focusin', schedule);
     section.addEventListener('focusout', () => requestAnimationFrame(schedule));
     viewport.addEventListener('touchstart', () => {
+      stopSnap();
       touching = true;
       gesture = { start: current, action: 'swipe' };
       schedule();
     }, { passive: true });
     viewport.addEventListener('wheel', event => {
       if (!gesture && (event.deltaX || event.shiftKey) && !event.ctrlKey) {
+        stopSnap();
         gesture = { start: current, action: 'wheel' };
       }
     }, { passive: true });
@@ -2134,13 +2144,16 @@
     let settle;
     let rotateTimer;
     function settleRow() {
-      if (drag || touching) return;
+      if (drag || touching || snapFrame) return;
       const index = nearestSlide();
       if (gesture && gesture.start !== index) trackSelection(index, gesture.action);
       gesture = null;
       if (!loop) return;
       const slot = wrap(index - first);
       if (Math.abs(viewport.scrollLeft - position(index)) > 2) return;
+      // A partial drag that snaps back to the opening card isn't a return.
+      if (index !== 0) hasLeftStart = true;
+      if (!hasLeftStart && first === 0) return;
       // Once the last card settles, put card one immediately to its right.
       if (slot === 0 || slot >= rotateAt || index === slides.length - 1) makeRoom(index);
     }
@@ -2157,7 +2170,7 @@
       const nearest = nearestSlide(left);
       // Only rebase mid-gesture if a continuous swipe goes past the buffer.
       // A normal snap stops at the boundary and is handled by scrollend.
-      if (loop && left > position(wrap(first + rotateAt)) + 2) {
+      if (loop && !snapFrame && left > position(wrap(first + rotateAt)) + 2) {
         makeRoom(nearest);
         left = viewport.scrollLeft;
       }
@@ -2173,7 +2186,7 @@
       lastTime = now;
       lastX = left;
       const width = viewport.clientWidth;
-      if (!width || reducedMotion.matches || !speed) return;
+      if (drag || touching || gesture || snapFrame || !width || reducedMotion.matches || !speed) return;
 
       // A stronger lean at the edges, easing back to flat when motion stops.
       const tilt = Math.max(-9, Math.min(9, speed * 3.2));
@@ -2205,45 +2218,96 @@
 
     // Touch and trackpad gestures use the native scroller. Add grab-to-scroll for mice.
     let suppressClick = false;
+    function stopSnap(keepGrab = false) {
+      if (!snapFrame) return;
+      cancelAnimationFrame(snapFrame);
+      snapFrame = 0;
+      if (!keepGrab) viewport.classList.remove('is-dragging');
+    }
+
+    // Leave native snapping disabled until the row reaches its final slot.
+    function finishDrag(index) {
+      resetProgress();
+      trackSelection(index, 'drag');
+      const from = viewport.scrollLeft;
+      const distance = position(index) - from;
+      const duration = reducedMotion.matches || Math.abs(distance) < 1 ? 0
+        : Math.min(360, 150 + Math.abs(distance) * .45);
+      const start = performance.now();
+      function snap(now) {
+        const t = duration ? Math.min(1, Math.max(0, (now - start) / duration)) : 1;
+        viewport.scrollLeft = from + distance * (1 - (1 - t) ** 3);
+        if (t < 1) {
+          snapFrame = requestAnimationFrame(snap);
+          return;
+        }
+        // The last scroll event can arrive after the snap has finished.
+        lastX = viewport.scrollLeft;
+        snapFrame = 0;
+        viewport.classList.remove('is-dragging');
+        settleRow();
+        schedule();
+      }
+      snap(start);
+    }
+
+    function moveRow() {
+      drag.frame = 0;
+      viewport.scrollLeft = drag.left + drag.x - drag.lastX;
+    }
+
     viewport.addEventListener('pointerdown', function(event) {
       suppressClick = false;
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, left: viewport.scrollLeft, lastX: event.clientX, time: event.timeStamp, velocity: 0, active: false };
+      if (event.pointerType !== 'mouse' || event.button !== 0 || drag) return;
+      const interrupted = !!snapFrame;
+      stopSnap(interrupted);
+      gesture = null;
+      if (interrupted) viewport.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, x: event.clientX, lastX: event.clientX, left: viewport.scrollLeft,
+        time: event.timeStamp, velocity: 0, active: interrupted, frame: 0 };
       schedule();
     });
     viewport.addEventListener('dragstart', function(event) { event.preventDefault(); });
     viewport.addEventListener('pointermove', function(event) {
       if (!drag || event.pointerId !== drag.id) return;
       if (!(event.buttons & 1)) { endDrag(event); return; }
-      const distance = drag.x - event.clientX;
-      if (!drag.active && Math.abs(distance) < 6) return;
+      if (!drag.active && Math.abs(drag.x - event.clientX) < 6) return;
       if (!drag.active) {
         viewport.setPointerCapture(event.pointerId);
+        pointerHoverIntent.suppress();
+        clearTimeout(settle);
+        slides.forEach(slide => slide.style.removeProperty('--carousel-tilt'));
+        drag.left = viewport.scrollLeft;
         viewport.classList.add('is-dragging');
+        viewport.scrollTo({ left: drag.left, behavior: 'instant' });
         drag.active = true;
       }
       const elapsed = Math.max(1, event.timeStamp - drag.time);
-      const speed = (drag.lastX - event.clientX) / elapsed;
-      drag.velocity = elapsed > 100 ? 0 : Math.max(-3, Math.min(3, speed));
+      const speed = Math.max(-3, Math.min(3, (drag.lastX - event.clientX) / elapsed));
+      // Smooth the release estimate without adding lag to the pointer position.
+      drag.velocity = elapsed > 100 ? 0 : drag.velocity + (speed - drag.velocity) * (1 - Math.exp(-elapsed / 32));
       drag.time = event.timeStamp;
       drag.lastX = event.clientX;
-      viewport.scrollLeft = drag.left + distance;
+      if (!drag.frame) drag.frame = requestAnimationFrame(moveRow);
     });
     function endDrag(event) {
-      if (!drag || drag.id !== event.pointerId) return;
+      if (!drag || (event.pointerId != null && drag.id !== event.pointerId)) return;
+      const pointerId = drag.id;
       const wasDragging = drag.active;
+      if (drag.frame) {
+        cancelAnimationFrame(drag.frame);
+        moveRow();
+      }
       const releasedMoving = event.type === 'pointerup' && event.timeStamp - drag.time < 90;
       const momentum = releasedMoving && !reducedMotion.matches ? drag.velocity * 160 : 0;
-      const index = nearestSlide(viewport.scrollLeft + momentum);
       drag = null;
-      schedule();
-      viewport.classList.remove('is-dragging');
-      if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+      if (viewport.hasPointerCapture(pointerId)) viewport.releasePointerCapture(pointerId);
       if (wasDragging) {
         suppressClick = true;
-        select(index, 'drag');
-      }
+        finishDrag(nearestSlide(viewport.scrollLeft + momentum));
+      } else schedule();
     }
+    window.addEventListener('blur', endDrag);
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
     viewport.addEventListener('lostpointercapture', endDrag);
@@ -3003,7 +3067,7 @@
 
   function hasDarkSurfaceBehind(node) {
     var el = node;
-    while (el && el !== document.body) {
+    while (el) {
       var channels = parseColorChannels(getComputedStyle(el).backgroundColor);
       if (channels && channels.a > 0.35) {
         var lum = colorLuminance(channels.r, channels.g, channels.b);
