@@ -28,14 +28,14 @@
   ];
   const [desk, easel, laptop, dining, sofa, shelf, tvChair] = stops;
   const junction = [6.89,2.88], hall = [3.19,2.88], lounge = [2.07,5.53];
-  const studio = [10.43,2.93], reading = [9,6.36];
+  const studio = [10.43,2.93], reading = [9,6.36], officeEntry = [4,2.88];
   const cat = [10.2,5.65];
   const lanes = [
     [desk.stand,[6.71,2.63],junction],
     [junction,[8,2.88],[9.58,3.14],studio,easel.stand],
     [studio,[11.1,3.24],[11.1,4.44],[10.82,4.68],[10.25,4.69],[10,5.02],cat,[10,5.98],laptop.stand,reading],
     [reading,[8.55,6.46],[8.23,6.86],[7.6,6.86],[7.42,6.57],[7.4,5.14],dining.stand],
-    [dining.stand,[7.12,3.35],junction,[4,2.88],hall,[2.99,2.23],[2.68,1.79],[2.2,1.73],sofa.stand],
+    [dining.stand,[7.12,3.35],junction,officeEntry,hall,[2.99,2.23],[2.68,1.79],[2.2,1.73],sofa.stand],
     [hall,[3.13,3.39],[3.25,4.03],[3.38,4.46],[3.38,4.94],[3,5.45],lounge,tvChair.stand],
     [lounge,[1.42,5.6],shelf.stand]
   ];
@@ -416,13 +416,42 @@
     }
   }
 
+  // Rasterise the resting device once, with the same geometry, projection and
+  // depth test as the first frame of pickup.
+  const tableReach = .6, tableHeight = .532;
+  function drawDevice(point,deviceReach,deviceHeight,lid) {
+    const hinge = side => point(side,deviceReach+.145,deviceHeight);
+    const edge = side => point(side,deviceReach+.145-.29*Math.cos(lid),deviceHeight+.012+.29*Math.sin(lid));
+    panel(hinge(-.236),hinge(.236),point(-.236,deviceReach-.145,deviceHeight),0x626e7c);
+    panel(hinge(-.236),hinge(.236),edge(-.236),0xb7c1cb);
+    for (const side of [-.236,.236]) rod(hinge(side),edge(side),.012,0xabb6c0);
+    rod(edge(-.236),edge(.236),.012,0xced6dd);
+    const logo = tween(hinge(0),edge(0),.5);
+    rod(logo,logo,.026,0xf6f7ff);
+  }
+
+  function cacheTableLaptop() {
+    const layer = plan.querySelector('.table-laptop');
+    const [x,y] = laptop.stand;
+    const point = (side,forward,z) => [x-side,y+forward,z];
+    const [sx,sy] = project([x,y,0]);
+    left = Math.round(sx)-100;
+    top = Math.round(sy)-162;
+    layer.style.left = (left / canvas.width * 100) + '%';
+    layer.style.top = (top / canvas.height * 100) + '%';
+    drawDevice(point,tableReach,tableHeight,0);
+    shade(-Infinity,point,point,0,0);
+    layer.getContext('2d').putImageData(frame,0,0);
+  }
+
   let television = false, carrying = false, holdingBook = false, holdingSticks = false;
   function draw(time, pose) {
     const {at: [x,y], facing, work, stop, sit, remote=0, walk=0, stride=0,
       bend=0, grip=0, lift=0, pet=0, stroke=0, arc=0} = pose;
     const tv = x < 4 && y > 4.3 && !pose.off && (destination === shelf || destination === tvChair);
-    if (carrying !== (lift>0)) {
-      carrying = lift>0;
+    const renderingLaptop = stop === laptop && grip > 0;
+    if (carrying !== renderingLaptop) {
+      carrying = renderingLaptop;
       plan.classList.toggle('carrying-laptop',carrying);
     }
     if (holdingBook !== (pose.pickup>0)) {
@@ -546,18 +575,10 @@
     }
 
     // The hands, base and lid share a grip point from the tabletop to his lap.
-    const deviceReach = mix(.6,.397,lift) - .057*seated;
-    const deviceHeight = mix(.532,hip+.19-.061*seated,lift);
+    const deviceReach = mix(tableReach,.397,lift) - .057*seated;
+    const deviceHeight = mix(tableHeight,hip+.19-.061*seated,lift);
     const lid = 1.8*work;
-    if (carrying) {
-      const hinge = side => point(side,deviceReach+.145,deviceHeight);
-      const edge = side => point(side,deviceReach+.145-.29*Math.cos(lid),deviceHeight+.012+.29*Math.sin(lid));
-      panel(hinge(-.236),hinge(.236),point(-.236,deviceReach-.145,deviceHeight),0x626e7c);
-      panel(hinge(-.236),hinge(.236),edge(-.236),0xb7c1cb);
-      for (const side of [-.236,.236]) rod(hinge(side),edge(side),.012,0xabb6c0);
-      rod(edge(-.236),edge(.236),.012,0xced6dd);
-      spot(tween(hinge(0),edge(0),.5),.026,0xf6f7ff);
-    }
+    if (carrying) drawDevice(point,deviceReach,deviceHeight,lid);
     // Both covers turn around a common spine. The spine starts at the
     // closed book on the cushion and travels with his hand into his lap.
     let bookGrip;
@@ -785,18 +806,38 @@
     raf = requestAnimationFrame(tick);
   }
 
+  const hourHand = plan.querySelector('.clock-hour');
+  const minuteHand = plan.querySelector('.clock-minute');
+  const home = plan.querySelector('[data-stop="read"]');
+  let clockTimer;
+  function syncClock() {
+    clearTimeout(clockTimer);
+    if (document.hidden || plan.hasAttribute('inert')) return;
+    const now = new Date();
+    const minutes = now.getMinutes();
+    hourHand.setAttribute('transform', 'rotate(' + (now.getHours()%12*30 + minutes/2) + ')');
+    minuteHand.setAttribute('transform', 'rotate(' + minutes*6 + ')');
+    home.setAttribute('aria-label', 'Home, local time ' + now.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+    clockTimer = setTimeout(syncClock, 60000 - now.getTime()%60000);
+  }
+
+  let opening = true;
   function sync() {
+    syncClock();
     cancelAnimationFrame(raf);
     previous = null;
-    if (plan.hasAttribute('inert') || document.hidden) {
+    const closed = plan.hasAttribute('inert');
+    if (closed) opening = true;
+    if (closed || document.hidden) {
       clearHover();
       match.pause();
-      return;
     }
+    // Prepare the depth map ahead of the first opening, without running the tour.
     if (!terrain) {
       if (loading) return;
       loading = true;
       const map = new Image();
+      map.fetchPriority = 'low';
       map.onload = () => {
         const buffer = document.createElement('canvas');
         buffer.width = canvas.width;
@@ -806,15 +847,27 @@
         const data = layer.getImageData(0, 0, buffer.width, buffer.height).data;
         terrain = new Uint8Array(buffer.width * buffer.height);
         for (let i = 0; i < terrain.length; i++) terrain[i] = data[i*4];
+        cacheTableLaptop();
         sync();
       };
       map.onerror = () => { loading = false; };
       map.src = 'assets/house-depth.png?v=6';
       return;
     }
+    if (closed || document.hidden) return;
     if (motion.matches) {
-      if (television) playMatch();
-      raf = requestAnimationFrame(tick);
+      if (opening) {
+        // Start partway along a real route so the first frame is mid-stride.
+        opening = false;
+        current = destination = desk;
+        greeted = false;
+        carryDirection = 1;
+        node = officeEntry;
+        heading = angle(node,junction);
+        nextLeg();
+        progress = strideDistance = .28;
+      } else if (television) playMatch();
+      tick(performance.now());
     } else {
       clearHover();
       draw(0,settle(desk,-Math.PI/2,settleTime(desk)));

@@ -6,8 +6,10 @@
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
   let activeReveal;
   let requestedTheme;
+  let pointerHoverIntent;
 
   function setTheme(theme) {
+    pointerHoverIntent?.suppress();
     if (body.classList.contains('brand-active')) clearBrandNow();
     root.setAttribute('data-theme', theme);
     if (toggle) {
@@ -20,7 +22,7 @@
     // A pending manual reveal must not overwrite a newer system preference.
     requestedTheme = null;
     activeReveal?.skipTransition();
-    setTheme(systemTheme.matches ? 'dark' : 'light');
+    setThemeImmediately(systemTheme.matches ? 'dark' : 'light');
   }
 
   syncThemeFromSystem();
@@ -33,16 +35,20 @@
     systemTheme.addListener(syncThemeFromSystem);
   }
 
+  function setThemeImmediately(theme) {
+    root.classList.add('theme-reveal');
+    setTheme(theme);
+    // Commit foreground and background together, including system changes.
+    getComputedStyle(body).backgroundColor;
+    root.classList.remove('theme-reveal');
+  }
+
   function switchTheme(theme) {
     activeReveal?.skipTransition();
     requestedTheme = theme;
     if (!document.startViewTransition || !window.CSS?.supports('clip-path', 'circle(0px at 0px 0px)') ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      root.classList.add('theme-reveal');
-      setTheme(theme);
-      // Commit the new colours without starting the usual element fades.
-      getComputedStyle(body).backgroundColor;
-      root.classList.remove('theme-reveal');
+      setThemeImmediately(theme);
       return;
     }
 
@@ -110,23 +116,44 @@
     }
 
     let last = -Infinity;
-    function play() {
+    function play(pressed = false) {
       if (!enabled || context.state !== 'running' || performance.now() - last < 55) return;
       last = performance.now();
       const source = context.createBufferSource();
       source.buffer = tick;
+      if (pressed) source.playbackRate.value = .78;
       source.connect(context.destination);
       source.start();
     }
 
+    function clickSound() {
+      prepare();
+      if (context.state === 'running') play(true);
+      else context.resume().then(() => play(true)).catch(() => {});
+    }
+
+    let press;
     // Some browsers need a user gesture. Never queue sounds from earlier hovers.
     function unlock(event) {
       if (!enabled || button.contains(event.target) || context?.state === 'running') return;
       prepare();
       context.resume().catch(() => {});
     }
-    document.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('pointerdown', event => {
+      press = { x: event.clientX, y: event.clientY };
+      unlock(event);
+    }, true);
     document.addEventListener('keydown', unlock, true);
+    // Capture activations even when a card handles the click itself.
+    document.addEventListener('click', event => {
+      const start = press;
+      press = null;
+      if (!enabled || button.contains(event.target)) return;
+      const control = event.target.closest('a[href], button, [role="button"], [role="link"], input[type="radio"], .carousel-slide .bento-card, .review-card > .review-surface');
+      if (!control || control.closest('[inert], :disabled, [aria-disabled="true"]')) return;
+      if (event.detail && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+      clickSound();
+    }, true);
     document.addEventListener('pointerover', event => {
       if (!enabled || event.pointerType === 'touch' || event.buttons) return;
       const link = event.target.closest('a[href], [role="link"], .asset-lightbox-work-switcher__btn');
@@ -141,8 +168,7 @@
       trackEvent('sound-change', { enabled });
       try { localStorage.setItem('linkSounds', enabled ? 'on' : 'off'); } catch (e) {}
       if (enabled) {
-        prepare();
-        context.resume().then(play).catch(() => {});
+        clickSound();
       } else {
         context?.suspend().catch(() => {});
       }
@@ -169,6 +195,18 @@
         tracker(name, data || undefined);
       }
     } catch (err) {}
+  }
+
+  // Make the destination visible in Umami's events list without duplicating hits.
+  function trackSectionEvent(action, section, details = {}) {
+    const labels = {
+      top: 'Home', work: 'Selected work', 'side-projects': 'Side projects',
+      about: 'About me', reviews: 'What others have said',
+      linkedin: 'LinkedIn', instagram: 'Instagram', cv: 'CV'
+    };
+    const sectionName = labels[section];
+    if (!sectionName) return;
+    trackEvent(action + ' · ' + sectionName, { section, sectionName, ...details });
   }
 
   function getCarouselCardTitle(card) {
@@ -235,27 +273,30 @@
   document.addEventListener('click', function(e) {
     const link = e.target.closest('a[href]');
     if (!link) return;
-    const sheet = link.closest('.project-sheet-summary');
+    const sheet = link.closest('.project-sheet-body')?.querySelector('.project-sheet-summary');
     if (link.protocol === 'mailto:') {
       trackEvent('email-click', sheet
         ? { location: 'case-study', id: sheet.dataset.projectId }
         : { location: getEmailClickLocation(link) });
-    } else if (link.matches('.side-project-link')) {
+    } else if (link.matches('.side-project-link, .app-store-badge')) {
       trackEvent('project-link', {
         id: sheet ? sheet.dataset.projectId : getCarouselCardId(link.closest('.side-project-card')),
         location: sheet ? 'sheet' : 'card',
         action: link.matches('.side-project-read-more') ? 'read-more' : link.hostname === 'apps.apple.com' ? 'download' : 'visit'
       });
     } else if (link.matches('.review-more')) {
-      trackEvent('review-link', {
+      trackSectionEvent('review-link', 'reviews', {
         id: link.closest('.review-card')?.id,
         location: link.closest('.review-dialog') ? 'expanded' : 'card'
       });
-    } else if (link.matches('.plan-room, .fab-nav__link, .footer-follow a, .footer-bio')) {
-      trackEvent('navigation-click', {
-        location: link.matches('.plan-room') ? 'house' : link.closest('.site-footer') ? 'footer' : 'fab-nav',
-        destination: link.hash.slice(1) || (link.hostname === 'www.instagram.com' ? 'instagram' : 'linkedin')
-      });
+    } else if (link.matches('.plan-room, .fab-nav__link, .footer-follow a, .footer-bio, .sidebar-nav a')) {
+      const destination = link.hash.slice(1) || ({
+        'www.instagram.com': 'instagram',
+        'www.linkedin.com': 'linkedin'
+      })[link.hostname] || (link.pathname.endsWith('.pdf') ? 'cv' : '');
+      const location = link.matches('.plan-room') ? 'house' : link.closest('.site-footer') ? 'footer'
+        : link.closest('.sidebar-nav') ? 'sidebar' : 'fab-nav';
+      trackSectionEvent('navigation-click', destination, { location, destination });
     }
   });
 
@@ -266,7 +307,7 @@
       for (const entry of entries) {
         if (entry.intersectionRatio < .5) continue;
         observer.unobserve(entry.target);
-        trackEvent('section-view', { section: entry.target.id });
+        trackSectionEvent('section-view', entry.target.id);
       }
     }, { threshold: .5 });
     document.querySelectorAll('#work, #side-projects, #about, #reviews').forEach(el => observer.observe(el));
@@ -282,6 +323,40 @@
     heroEmail.addEventListener('mouseenter', function() {
       trackEvent('hero-email-hover', { location: 'blurb' });
     }, { passive: true });
+  })();
+
+  (function initEmployerLabels() {
+    const employers = document.querySelectorAll('.blurb-employer');
+    let active;
+    function reveal(button) {
+      if (active === button) return;
+      active?.setAttribute('aria-expanded', 'false');
+      active = button;
+      active?.setAttribute('aria-expanded', 'true');
+    }
+    for (const button of employers) {
+      const hide = () => { if (active === button) reveal(); };
+      button.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') reveal(button);
+      });
+      button.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse') hide();
+      });
+      button.addEventListener('focus', () => {
+        if (button.matches(':focus-visible')) reveal(button);
+      });
+      button.addEventListener('blur', hide);
+      button.addEventListener('click', event => {
+        if (event.pointerType === 'mouse') reveal(button);
+        else reveal(active === button ? null : button);
+      });
+    }
+    document.addEventListener('pointerdown', event => {
+      if (active && !active.contains(event.target)) reveal();
+    });
+    document.addEventListener('keydown', event => {
+      if (active && event.key === 'Escape') reveal();
+    });
   })();
 
   /* ----- Hero intro and transition to the rest of the site ----- */
@@ -423,48 +498,72 @@
     const heading = document.getElementById('about');
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
     const easing = 'cubic-bezier(.22, 1, .36, 1)';
+    const progress = content.querySelector('.about-processing');
     let animations = [];
+    let timer;
     control.hidden = false;
+
+    function show(expand, animate) {
+      const next = expand ? full : summary;
+      const previous = expand ? summary : full;
+      const height = content.getBoundingClientRect().height;
+      const wasProcessing = !progress.hidden;
+      progress.hidden = true;
+      content.classList.remove('is-summarising');
+      previous.hidden = true;
+      next.hidden = false;
+      if (!animate) return;
+      const target = content.getBoundingClientRect().height;
+      animations.push(content.animate([{ height: height + 'px' }, { height: target + 'px' }],
+        { duration: 480, easing }));
+      next.querySelectorAll('p, li').forEach((line, index) => {
+        animations.push(line.animate([
+          { opacity: 0, filter: wasProcessing ? 'blur(5px)' : 'none', transform: 'translateY(8px)' },
+          { opacity: 1, filter: 'blur(0px)', transform: 'none' }
+        ], { duration: 340, delay: index * 48, easing, fill: 'backwards' }));
+      });
+    }
 
     control.addEventListener('change', event => {
       const expand = event.target.value === 'full';
-      const previous = expand ? summary : full;
-      const next = expand ? full : summary;
       const animate = motion.matches && content.animate;
-      const height = content.getBoundingClientRect().height;
+      clearTimeout(timer);
       animations.forEach(animation => animation.cancel());
       animations = [];
-
-      // Keep the start of the new copy in view on short screens.
       if (heading.getBoundingClientRect().top < 0) {
         heading.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' });
       }
       trackEvent('about-toggle', { view: event.target.value });
-      next.removeAttribute('inert');
-      next.hidden = false;
-      if (!animate) {
-        previous.hidden = true;
+      if (expand || !animate) {
+        show(expand, animate);
         return;
       }
-
-      // Take the outgoing text out of the layout while it fades away.
-      previous.setAttribute('inert', '');
-      const exit = previous.animate([
-        { opacity: 1, transform: 'none' },
-        { opacity: 0, transform: 'translateY(-5px)' }
-      ], { duration: 120, easing: 'ease-out' });
-      exit.onfinish = () => { if (previous.hasAttribute('inert')) previous.hidden = true; };
-      const target = content.getBoundingClientRect().height;
-      animations.push(exit, content.animate([{ height: height + 'px' }, { height: target + 'px' }],
-        { duration: 460, delay: 65, easing, fill: 'backwards' }));
-      next.querySelectorAll('p, li').forEach((line, index) => {
-        animations.push(line.animate([
-          { opacity: 0, transform: 'translateY(8px)' },
-          { opacity: 1, transform: 'none' }
-        ], { duration: 320, delay: 100 + index * 38, easing, fill: 'backwards' }));
-      });
+      progress.hidden = false;
+      content.classList.add('is-summarising');
+      timer = setTimeout(() => show(false, true), 1450);
     });
   })();
+
+  function createPagination(heading, slides, prefix, getLabel, onSelect) {
+    const pagination = document.createElement('div');
+    pagination.className = 'project-pagination';
+    pagination.setAttribute('role', 'group');
+    pagination.setAttribute('aria-labelledby', heading.id);
+    heading.after(pagination);
+    return slides.map((slide, index) => {
+      slide.id = prefix + (index + 1);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-controls', slide.id);
+      const label = getLabel(slide);
+      button.setAttribute('aria-label', 'Show ' + label);
+      button.setAttribute('aria-current', String(index === 0));
+      button.appendChild(document.createElement('span'));
+      button.addEventListener('click', () => onSelect(index));
+      pagination.appendChild(button);
+      return button;
+    });
+  }
 
   function initReviewPressure(track) {
     const enabled = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
@@ -483,8 +582,9 @@
       const card = event.target.closest('.review-card');
       if (card !== active) release();
       if (!enabled.matches || !card || card.classList.contains('is-expanded') || event.pointerType !== 'mouse' || event.buttons) return;
-      // Read the flat snap target so the tilt never feeds back into the pointer.
+      // Measure the shelf slot, keeping the pressure transform on its inner surface.
       const rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const relative = (coord, span) => Math.max(-1, Math.min(1, 2 * coord / span - 1));
       const x = relative(event.clientX - rect.left, rect.width);
       const y = relative(event.clientY - rect.top, rect.height);
@@ -502,6 +602,218 @@
     return release;
   }
 
+  function initReviewShelf(section, track, cards, dialog) {
+    const surfaces = cards.map(card => card.querySelector('.review-surface'));
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const count = cards.length;
+    const perspective = 2.52;
+    const sideScale = .78;
+    const wrap = n => ((n % count) + count) % count;
+    const offset = (i, from) => wrap(i - from + count / 2) - count / 2;
+    let position = 0, target = 0, frame = 0, drag, dragged = false;
+    let width, first, stride, angle;
+
+    const indicators = createPagination(
+      section.querySelector('h2'), cards, 'reviews-card-',
+      card => 'recommendation from ' + card.querySelector('.review-byline > span').firstChild.textContent.trim(),
+      i => go(target + offset(i, target))
+    );
+    const resetPressure = initReviewPressure(track);
+    const sheet = document.getElementById('assetLightbox');
+    let visible = false;
+    let hovering = false;
+    let progress;
+    let firstAdvance = true;
+
+    function resetProgress() {
+      if (!progress) return;
+      progress.onfinish = null;
+      progress.cancel();
+      progress = null;
+    }
+
+    // Use the active line as the clock so hover preserves the remaining time.
+    function schedule() {
+      if (reduced.matches || count < 2) {
+        resetProgress();
+        return;
+      }
+      if (!visible || hovering || drag || dialog.open || document.hidden ||
+          (sheet && !sheet.hidden) || section.matches(':has(:focus-visible)')) {
+        if (progress && progress.playState === 'running') progress.pause();
+        return;
+      }
+      if (!progress) {
+        progress = indicators[wrap(target)].firstElementChild.animate(
+          [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+          { duration: firstAdvance ? 3500 : 6500, fill: 'forwards' }
+        );
+        firstAdvance = false;
+        progress.onfinish = () => go(target + 1);
+      } else if (progress.playState === 'paused') {
+        progress.play();
+      }
+    }
+
+    new IntersectionObserver(([entry]) => {
+      visible = entry.intersectionRatio >= .15;
+      schedule();
+    }, { threshold: .15 }).observe(track);
+    if (sheet) new MutationObserver(schedule).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    document.addEventListener('visibilitychange', schedule);
+    reduced.addEventListener('change', schedule);
+    section.addEventListener('pointerenter', event => {
+      hovering = event.pointerType === 'mouse';
+      schedule();
+    });
+    section.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+    section.addEventListener('focusin', schedule);
+    section.addEventListener('focusout', () => requestAnimationFrame(schedule));
+    track.classList.add('is-shelf');
+
+    function paint() {
+      cards.forEach((card, i) => {
+        const distance = offset(i, position);
+        const n = Math.abs(distance);
+        const side = Math.sign(distance);
+        const turn = Math.min(n, 1);
+        const x = side * (first * turn + stride * Math.max(0, n - 1));
+        const scale = 1 - (1 - sideScale) * turn;
+        // Perspective local to each card keeps the two stacks symmetrical.
+        card.style.transform = 'translateX(' + x + 'px) perspective(' + (width * perspective) +
+          'px) rotateY(' + (-side * angle * turn) + 'deg) scale(' + scale + ')';
+        card.style.zIndex = String(Math.round((count - n) * 100));
+        card.style.opacity = String(Math.min(1, (count / 2 - n) * 2));
+      });
+    }
+
+    function resize() {
+      width = cards[0].offsetWidth;
+      if (!width) return;
+      const room = (track.clientWidth - width) / 2;
+      const gap = Math.min(width * .196, room * .23);
+      angle = Math.min(78, Math.max(69, 92 - room / width * 32));
+      const radians = angle * Math.PI / 180;
+      const half = width * sideScale * Math.cos(radians) / 2;
+      const depth = sideScale * Math.sin(radians) / (2 * perspective);
+      const inside = half / (1 + depth);
+      const outside = half / (1 - depth);
+      first = width / 2 + gap + inside;
+      stride = Math.max(12, (room - gap - inside - outside - track.clientWidth * .014) / (Math.floor(count / 2) - 1));
+      paint();
+    }
+
+    function select(index) {
+      const selected = wrap(index);
+      const refocus = track.contains(document.activeElement);
+      cards.forEach((card, i) => {
+        card.classList.toggle('is-current', i === selected);
+        surfaces[i].inert = i !== selected;
+        indicators[i].setAttribute('aria-current', String(i === selected));
+      });
+      if (refocus) cards[selected].querySelector('.review-open').focus({preventScroll:true});
+    }
+
+    function go(index) {
+      cancelAnimationFrame(frame);
+      resetPressure();
+      resetProgress();
+      target = index;
+      select(index);
+      const from = position;
+      const start = performance.now();
+      const duration = 440 + Math.min(3, Math.abs(target - from)) * 70;
+      function animate(time) {
+        const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (time - start) / duration));
+        position = target + (from - target) * Math.pow(1 - t, 4);
+        paint();
+        frame = t < 1 ? requestAnimationFrame(animate) : 0;
+      }
+      animate(start);
+      schedule();
+    }
+
+    select(0);
+    resize();
+    new ResizeObserver(resize).observe(track);
+    section.addEventListener('keydown', event => {
+      if (dialog.open || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      go(target + (event.key === 'ArrowRight' ? 1 : -1));
+      if (event.target.closest('.project-pagination')) indicators[wrap(target)].focus({ preventScroll: true });
+    });
+
+    track.addEventListener('pointerdown', event => {
+      if (dialog.open || event.button !== 0 || !event.isPrimary) return;
+      dragged = false;
+      drag = { id: event.pointerId, x: event.clientX, time: event.timeStamp };
+      schedule();
+    });
+    track.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+      if (!dragged && Math.abs(dx) < 6) return;
+      if (!dragged) {
+        cancelAnimationFrame(frame);
+        track.setPointerCapture(drag.id);
+        track.classList.add('is-dragging');
+        drag.from = position;
+        dragged = true;
+      }
+      position = drag.from - dx / first;
+      paint();
+    });
+    function release(event) {
+      if (!drag || (event.pointerId != null && event.pointerId !== drag.id)) return;
+      if (dragged) {
+        const change = position - drag.from;
+        const threshold = event.timeStamp - drag.time < 300 ? .08 : .25;
+        let to = Math.round(position);
+        if (event.type === 'pointerup' && Math.abs(change) > threshold && to === Math.round(drag.from)) {
+          to += Math.sign(change);
+        }
+        track.classList.remove('is-dragging');
+        go(to);
+      }
+      drag = null;
+      schedule();
+    }
+    track.addEventListener('lostpointercapture', release);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+
+    // A horizontal trackpad swipe advances once, without taking over page scroll.
+    let lastWheel = -Infinity;
+    track.addEventListener('wheel', event => {
+      if (dialog.open || drag || event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      if (event.timeStamp - lastWheel > 150) go(target + Math.sign(event.deltaX));
+      lastWheel = event.timeStamp;
+    }, { passive: false });
+
+    track.addEventListener('click', event => {
+      if (dialog.open) return;
+      const card = event.target.closest('.review-card');
+      const i = cards.indexOf(card);
+      if (dragged && event.detail) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else if (i !== -1 && i !== wrap(target)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        go(target + offset(i, target));
+      } else if (frame && i !== -1) {
+        cancelAnimationFrame(frame);
+        position = target;
+        frame = 0;
+        paint();
+      }
+    }, true);
+  }
+
   function initReviews() {
     const section = document.querySelector('.reviews');
     if (!section) return;
@@ -509,13 +821,12 @@
     const track = section.querySelector('.review-track');
     const cards = Array.from(track.children);
     const dialog = section.querySelector('dialog');
-    initCardRow(section, track, cards, 'reviews');
-    const resetPressure = initReviewPressure(track);
+    initReviewShelf(section, track, cards, dialog);
     const backgrounds = new IntersectionObserver(entries => {
       for (const entry of entries) {
         entry.target.classList.toggle('review-in-view', entry.isIntersecting);
       }
-    });
+    }, { rootMargin: '220px 0px' });
     cards.forEach(card => backgrounds.observe(card));
 
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
@@ -526,7 +837,7 @@
     // Animate between the card's live position and the centered reading layout.
     // Re-measure on dismissal in case the window changed size while reading.
     function morph(reverse) {
-      const { card, surface, quote } = expanded;
+      const { card, quote } = expanded;
       const original = card.querySelector(':scope > .review-surface');
       const from = original.getBoundingClientRect();
       const to = dialog.getBoundingClientRect();
@@ -541,29 +852,13 @@
         direction: reverse ? 'reverse' : 'normal'
       };
       const animation = dialog.animate([{ transform: small }, { transform: 'none' }], timing);
-      // Keep the excerpt at its original line breaks until the full text fades in.
-      const preview = original.querySelector('.review-quote');
-      const bounds = preview.getBoundingClientRect();
-      const ghost = preview.cloneNode(true);
-      ghost.setAttribute('aria-hidden', 'true');
-      Object.assign(ghost.style, {
-        position: 'absolute', pointerEvents: 'none', opacity: '0',
-        width: preview.offsetWidth + 'px', transformOrigin: 'top left',
-        left: (bounds.left - from.left) / from.width * 100 + '%',
-        top: (bounds.top - from.top) / from.height * 100 + '%',
-        transform: 'scale(' + to.width / from.width + ',' + to.height / from.height + ')'
-      });
-      surface.appendChild(ghost);
-      const fade = ghost.animate([{ opacity: 1 }, { opacity: 0, offset: 0.44 }, { opacity: 0 }], timing);
-      fade.onfinish = () => ghost.remove();
       const reveal = [{ opacity: 0 }, { opacity: 0, offset: 0.28 }, { opacity: 1 }];
-      expanded.effects = [animation, fade, quote.animate(reveal, timing), close.animate(reveal, timing)];
+      expanded.effects = [animation, quote.animate(reveal, timing), close.animate(reveal, timing)];
       return animation;
     }
 
     function openReview(card) {
       if (expanded) return;
-      resetPressure();
       const original = card.querySelector('.review-surface');
       const surface = original.cloneNode(true);
       const button = surface.querySelector('.review-open');
@@ -584,7 +879,7 @@
       dialog.appendChild(surface);
       card.classList.add('is-expanded');
       dialog.showModal();
-      trackEvent('review-open', { id: card.id });
+      trackSectionEvent('review-open', 'reviews', { id: card.id });
       const layers = original.getAnimations({ subtree: true });
       for (const layer of surface.getAnimations({ subtree: true })) {
         const source = layers.find(item => item.animationName && item.animationName === layer.animationName);
@@ -632,8 +927,7 @@
     });
   }
 
-  // Occasional daytime visitors. Keep the flight paths in the gaps between
-  // the type, even when the name splits vertically or the copy wraps.
+  // Keep the flight paths clear of the intro when the name stacks on mobile.
   function initHeroFlights() {
     const sky = document.querySelector('.hero-wildlife');
     if (!sky || !sky.animate || !window.IntersectionObserver) return;
@@ -1173,7 +1467,7 @@
 
   // Scrolling can move a card under a stationary pointer. Re-arm hover on
   // the first real mouse movement, before the viewport receives that event.
-  const pointerHoverIntent = (function() {
+  pointerHoverIntent = (function() {
     let ready = false;
     let lastX, lastY;
     const resets = [];
@@ -1579,9 +1873,6 @@
 
   function resolveCarouselVideoSrc(video) {
     if (!video) return '';
-    if (isDesktopWalkthroughVideo(video)) {
-      return video.getAttribute('data-src') || video.getAttribute('src') || '';
-    }
     var mobileSrc = video.getAttribute('data-src-mobile');
     if (mqMobileIntro.matches && mobileSrc) return mobileSrc;
     return video.getAttribute('data-src') || video.getAttribute('src') || '';
@@ -1708,33 +1999,9 @@
     slide.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(bindCarouselImageReadyState);
   }
 
-  // The longest quote determines the height of the whole review row. Measure
-  // the untransformed card so scroll tilt and hover never resize the projects.
-  function matchMobileReviewSize() {
-    const review = document.querySelector('.review-track > .review-card');
-    if (!review) return;
-    const projects = document.querySelectorAll('#workCarousel, #sideProjectsCarousel');
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (!width || !height || !mqMobileIntro.matches) return;
-      projects.forEach(row => {
-        row.style.setProperty('--mobile-review-width', width + 'px');
-        row.style.setProperty('--mobile-review-height', height + 'px');
-      });
-    });
-    function sync() {
-      if (mqMobileIntro.matches) observer.observe(review);
-      else observer.disconnect();
-    }
-    mqMobileIntro.addEventListener('change', sync);
-    sync();
-  }
-
-  // One motion model for the project and recommendation rows. Keep the native
-  // scroller for touch and trackpads, and move only the artwork during tilt.
+  // Project rows retain native scrolling for touch and trackpads.
   function initCardRow(section, viewport, slides, id) {
-    const reviews = id === 'reviews';
-    const usesProgressClock = () => (reviews || mqMobileIntro.matches) && typeof viewport.animate === 'function';
+    const usesProgressClock = () => mqMobileIntro.matches && typeof viewport.animate === 'function';
     const heading = section.querySelector('.work-section-head h2');
     viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region');
@@ -1744,10 +2011,7 @@
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let current = 0;
     const loop = slides.length >= 4;
-    // Several narrow reviews can be visible together. Keep enough cards ahead
-    // for a full viewport, including during a continuous drag.
-    const rotateAt = reviews && slides.length >= 7 ? Math.floor(slides.length / 2) + 2 : slides.length - 2;
-    if (reviews && loop) viewport.classList.add('is-looping');
+    const rotateAt = slides.length - 2;
     let first = 0;
     const wrap = index => (index + slides.length) % slides.length;
 
@@ -1780,8 +2044,9 @@
     let gesture;
     function trackSelection(index, action) {
       trackEvent('carousel-engagement', {
-        carousel: reviews ? 'reviews' : id === 'workCarousel' ? 'work' : 'side-projects',
-        slide: reviews ? slides[index].id : getCarouselCardTitle(slides[index]), action
+        section: heading.id, sectionName: heading.textContent.trim(),
+        carousel: id === 'workCarousel' ? 'work' : 'side-projects',
+        slide: getCarouselCardTitle(slides[index]), action
       });
     }
 
@@ -1804,26 +2069,8 @@
       if (action !== 'auto') trackSelection(index, action);
     }
 
-    const pagination = document.createElement('div');
-    pagination.className = 'project-pagination';
-    pagination.setAttribute('role', 'group');
-    pagination.setAttribute('aria-labelledby', heading.id);
-    heading.after(pagination);
-    const buttons = slides.map((slide, index) => {
-      slide.id = id + (reviews ? '-card-' : '-project-') + (index + 1);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('aria-controls', slide.id);
-      const label = reviews
-        ? 'recommendation from ' + slide.querySelector('.review-byline > span').firstChild.textContent
-        : getCarouselCardTitle(slide);
-      button.setAttribute('aria-label', 'Show ' + label);
-      button.setAttribute('aria-current', String(index === 0));
-      button.appendChild(document.createElement('span'));
-      button.addEventListener('click', () => select(index, 'pagination'));
-      pagination.appendChild(button);
-      return button;
-    });
+    const buttons = createPagination(heading, slides, id + '-project-', getCarouselCardTitle,
+      index => select(index, 'pagination'));
 
     function nearestSlide(left = viewport.scrollLeft) {
       let nearest = 0;
@@ -1893,16 +2140,15 @@
     if (dialog) new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
     document.addEventListener('visibilitychange', schedule);
     reducedMotion.addEventListener('change', schedule);
-    if (!reviews) mqMobileIntro.addEventListener('change', () => {
+    mqMobileIntro.addEventListener('change', () => {
       resetProgress();
       schedule();
     });
-    const hoverArea = reviews ? viewport : section;
-    hoverArea.addEventListener('pointerenter', event => {
+    section.addEventListener('pointerenter', event => {
       hovering = event.pointerType === 'mouse';
       schedule();
     });
-    hoverArea.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+    section.addEventListener('pointerleave', () => { hovering = false; schedule(); });
     section.addEventListener('focusin', schedule);
     section.addEventListener('focusout', () => requestAnimationFrame(schedule));
     viewport.addEventListener('touchstart', () => {
@@ -2061,7 +2307,6 @@
     slides.forEach(function(slide) { media.observe(slide); });
   }
 
-  matchMobileReviewSize();
   document.querySelectorAll('.carousel--work').forEach(initCarousel);
   initReviews();
 
@@ -2562,10 +2807,10 @@
   var fabNav = document.getElementById('fabNav');
   var fabNavTrack = document.getElementById('fabNavTrack');
   var fabNavIndicator = document.getElementById('fabNavIndicator');
-  var cardRows = Array.from(document.querySelectorAll('.main > .work-section'), function(section) {
+  var cardRows = Array.from(document.querySelectorAll('.main > .work-section:not(.reviews)'), function(section) {
     return {
       heading: section.querySelector('.work-section-head'),
-      card: section.querySelector('.carousel-slide, .review-card')
+      card: section.querySelector('.carousel-slide')
     };
   });
   var pageSections = [
@@ -3516,6 +3761,23 @@
     var y = 0;
     var targetSelector = '.blurb-name-cursor';
 
+    // Reuse the card artwork. Keep the original letters and bird perches
+    // in the layout while the decorative layers crossfade above them.
+    if (CSS.supports('background-clip', 'text') || CSS.supports('-webkit-background-clip', 'text')) {
+      for (const word of document.querySelectorAll(targetSelector)) {
+        const fill = document.createElement('span');
+        fill.className = 'name-fill';
+        fill.setAttribute('aria-hidden', 'true');
+        for (const palette of ['blue', 'peach', 'lilac', 'gold']) {
+          const layer = document.createElement('span');
+          layer.className = 'review-' + palette;
+          layer.dataset.word = word.textContent;
+          fill.appendChild(layer);
+        }
+        word.appendChild(fill);
+      }
+    }
+
     function isTarget(node) {
       return !!(node && node.closest && node.closest(targetSelector));
     }
@@ -3531,12 +3793,14 @@
     }
 
     function show(clientX, clientY) {
+      if (active) return;
       active = true;
       setPosition(clientX, clientY);
       follower.classList.add('is-visible');
     }
 
     function hide() {
+      if (!active) return;
       active = false;
       follower.classList.remove('is-visible');
     }
@@ -3749,75 +4013,35 @@
     var projectNav = document.getElementById('assetLightboxProjectNav');
     var projectNavPrev = document.getElementById('assetLightboxProjectNavPrev');
     var projectNavNext = document.getElementById('assetLightboxProjectNavNext');
-    var projectNavPill = document.getElementById('assetLightboxProjectNavPill');
     if (!lightbox || !track || !scroller || !closeBtn) return;
 
     var sheetBody = lightbox.querySelector('.project-sheet-body');
     var summary = lightbox.querySelector('.project-sheet-summary');
     var sheetTitle = document.getElementById('projectSheetTitle');
+    var sheetLinks = document.getElementById('projectSheetLinks');
     var sheetDescription = document.getElementById('projectSheetDescription');
+    var story = document.getElementById('projectStory');
+    const mediaView = document.getElementById('projectMediaView');
     var dialog = lightbox.querySelector('[role="dialog"]');
     var pageContent = document.querySelectorAll('.layout, #fabNav');
     var lastFocus = null;
     var lightboxVideos = [];
     var workCarouselCards = [];
+    var switcherCards = [];
     var lightboxContentSwitchTimer = null;
     var isLightboxContentSwitching = false;
     var deferLightboxPlayback = false;
     var pendingLightboxPlayback = [];
     var activeLightboxItemIndex = 0;
     var lightboxReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var projectNavPillRafId = null;
-    var projectNavPillX = 0;
-    var projectNavPillY = 0;
-    var projectNavPillActiveZone = null;
-    var projectNavSupportsHover = window.matchMedia('(hover: hover)').matches;
-    var projectNavPillHost = null;
-    var projectNavPillAnchor = null;
-
-    function ensureProjectNavPillHost() {
-      if (projectNavPillHost) return;
-
-      projectNavPillHost = document.getElementById('assetLightboxProjectNavPillHost');
-      if (!projectNavPillHost || !projectNavPill) return;
-
-      projectNavPillAnchor = {
-        parent: lightbox,
-        nextSibling: null
-      };
-    }
-
-    function ensureProjectNavPillPortaled() {
-      ensureProjectNavPillHost();
-      if (!projectNavPillHost) return;
-      if (projectNavPillHost.parentElement !== document.body) {
-        document.body.appendChild(projectNavPillHost);
-      }
-    }
-
-    function restoreProjectNavPillHome() {
-      if (!projectNavPillHost || !projectNavPillAnchor || !projectNavPillAnchor.parent) return;
-      hideProjectNavPill();
-      if (projectNavPillHost.parentElement === document.body) {
-        if (projectNavPillAnchor.nextSibling) {
-          projectNavPillAnchor.parent.insertBefore(projectNavPillHost, projectNavPillAnchor.nextSibling);
-        } else {
-          projectNavPillAnchor.parent.appendChild(projectNavPillHost);
-        }
-      }
-    }
-
-    function getProjectNavPillPositionTarget() {
-      return projectNavPillHost || projectNavPill;
-    }
-
     var workLightboxSwitchLabels = {
       'meta-commerce-shops-cart': 'Shops: Cart',
       'square-online-checkout': 'Square: Checkout',
       'cash-app-online-ordering-profiles': 'Cash App: Ordering profiles',
       'ogilvy-experience-design': 'Ogilvy XD',
       'meta-commerce-complete-the-look': 'Shops: Complete the look',
-      'f1-alexa-take-me-trackside': 'F1 Alexa'
+      'f1-alexa-take-me-trackside': 'F1 Alexa',
+      'whatsapp-memory': 'WhatsApp Collective Memory'
     };
 
     function isLightboxCurrentlyOpen() {
@@ -3836,8 +4060,35 @@
       return true;
     }
 
-    function shouldUseLightboxNativeControls(workCard) {
-      return !(workCard && (workCard.classList.contains('bento-card--f1-alexa') || workCard.classList.contains('bento-card--ogilvy')));
+    // Leave walkthroughs unobstructed, including on mobile and when autoplay is blocked.
+    function setupWalkthrough(video) {
+      video.controls = false;
+      video.disablePictureInPicture = true;
+      video.tabIndex = 0;
+      video.setAttribute('role', 'button');
+      const label = video.getAttribute('aria-label') || 'Project walkthrough';
+      const sync = () => {
+        video.setAttribute('aria-label', (video.paused ? 'Play ' : 'Pause ') + label);
+        video.closest('.tile')?.classList.toggle('is-paused', video.paused);
+      };
+      function toggle() {
+        if (video.paused) {
+          delete video.dataset.stopped;
+          video.play().catch(sync);
+        } else {
+          video.dataset.stopped = 'true';
+          video.pause();
+        }
+      }
+      video.addEventListener('play', sync);
+      video.addEventListener('pause', sync);
+      video.addEventListener('click', toggle);
+      video.addEventListener('keydown', event => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        toggle();
+      });
+      sync();
     }
 
     function hideWorkLightboxSwitcher() {
@@ -3875,43 +4126,748 @@
       syncFabNavIndicator(workSwitcherTrack, workSwitcherIndicator);
     }
 
+    // Demo steps overlap, so even a hidden step can intersect the viewport.
+    function syncStudyVideo(video) {
+      if (mediaView.open || video.closest('figure[aria-hidden="true"]') || video.dataset.inView === 'false') {
+        video.pause();
+      } else if (video.dataset.inView === 'true' && !video.dataset.stopped && isLightboxCurrentlyOpen()) {
+        video.play().catch(() => {});
+      }
+    }
+
+    function setupStudyDemo(demo) {
+      var steps = Array.from(demo.querySelectorAll('figure[data-step]'));
+      var controls = document.createElement('div');
+      controls.className = 'study-controls';
+      var buttons = steps.map(function(step, index) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = step.dataset.step;
+        button.addEventListener('click', function() { selectStep(index); });
+        controls.appendChild(button);
+        return button;
+      });
+
+      function selectStep(selected) {
+        steps.forEach(function(step, index) {
+          step.setAttribute('aria-hidden', String(index !== selected));
+          buttons[index].setAttribute('aria-pressed', String(index === selected));
+          step.querySelectorAll('video').forEach(syncStudyVideo);
+        });
+      }
+
+      selectStep(0);
+      demo.prepend(controls);
+      steps.forEach((step, i) => {
+        const preview = step.querySelector('.order-preview');
+        if (!preview) return;
+        preview.addEventListener('click', () => {
+          if (preview.hasAttribute('data-next-section')) {
+            const section = demo.closest('section').nextElementSibling;
+            section.querySelector('h3, a').focus({ preventScroll: true });
+            scrollToStudySection(section);
+            return;
+          }
+          const next = (i + 1) % steps.length;
+          selectStep(next);
+          steps[next].querySelector('.order-preview').focus({ preventScroll: true });
+        });
+      });
+    }
+
+    function setupComparison(figure) {
+      const range = figure.querySelector('input');
+      const stage = figure.querySelector('.compare-stage');
+      function stopHint() {
+        stage.dataset.touched = 'true';
+        stage.classList.remove('compare-hint');
+      }
+      figure.addEventListener('pointerdown', stopHint);
+      figure.addEventListener('focusin', stopHint);
+      function paint() {
+        figure.style.setProperty('--reveal', range.value + '%');
+        range.setAttribute('aria-valuetext', range.value + '% of new checkout visible');
+      }
+      range.addEventListener('input', () => {
+        stopHint();
+        figure.classList.remove('is-revealing');
+        paint();
+      });
+      figure.querySelectorAll('[data-reveal]').forEach(button => {
+        button.addEventListener('click', () => {
+          stopHint();
+          figure.classList.add('is-revealing');
+          range.value = button.dataset.reveal;
+          paint();
+        });
+      });
+      paint();
+    }
+
+    // Keep the Block stories connected without leaving the open project sheet.
+    story.addEventListener('click', event => {
+      const link = event.target.closest('.study-related');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const id = new URL(link.href).searchParams.get('project');
+      const card = workCarouselCards.find(item => getCarouselCardId(item) === id);
+      if (!card) return;
+      event.preventDefault();
+      closeBtn.focus({ preventScroll: true });
+      switchWorkLightboxToCard(card);
+    });
+
+    // Reuse the six playing videos. Only wrap a phone after it clears the edge.
+    function setupWeatherRow(row) {
+      const phones = Array.from(row.querySelectorAll('video'));
+      let stride, position = 0, frame, lastTime;
+      let visible = false, hovering = false, keyboard = false, drag = null;
+      let dragged = false;
+
+      function draw() {
+        position = (position % phones.length + phones.length) % phones.length;
+        phones.forEach((phone, index) => {
+          const shift = index - position <= -1 ? phones.length - position : -position;
+          phone.style.transform = 'translate3d(' + shift * stride + 'px,0,0)';
+        });
+      }
+
+      function tick(now) {
+        position += Math.min(now - lastTime, 64) / 8500;
+        lastTime = now;
+        draw();
+        frame = requestAnimationFrame(tick);
+      }
+
+      function sync() {
+        cancelAnimationFrame(frame);
+        if (visible && !hovering && !keyboard && !drag) {
+          lastTime = performance.now();
+          frame = requestAnimationFrame(tick);
+        }
+      }
+
+      row.classList.add('is-looping');
+      const size = new ResizeObserver(() => {
+        stride = phones[0].getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
+        draw();
+      });
+      size.observe(row);
+      size.observe(phones[0]);
+      row.addEventListener('pointerenter', e => { hovering = e.pointerType === 'mouse'; sync(); });
+      row.addEventListener('pointerleave', () => { hovering = false; sync(); });
+      row.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0 || !stride) return;
+        dragged = false;
+        drag = { x: e.clientX, start: position };
+        e.target.setPointerCapture(e.pointerId);
+        sync();
+      });
+      row.addEventListener('pointermove', e => {
+        if (!drag || !e.isPrimary) return;
+        const dx = drag.x - e.clientX;
+        if (!dragged && Math.abs(dx) < 5) return;
+        dragged = true;
+        position = drag.start + dx / stride;
+        draw();
+      });
+      row.addEventListener('lostpointercapture', () => { drag = null; sync(); });
+      row.addEventListener('click', e => {
+        if (dragged && e.detail) e.stopPropagation();
+      }, true);
+      row.addEventListener('focusin', e => {
+        keyboard = e.target.matches(':focus-visible');
+        if (keyboard && stride) {
+          position = phones.indexOf(e.target) - (row.clientWidth - e.target.offsetWidth) / (2 * stride);
+          draw();
+        }
+        sync();
+      });
+      row.addEventListener('focusout', () => { keyboard = false; sync(); });
+      return {
+        setVisible(on) { visible = on; sync(); },
+        destroy() { size.disconnect(); cancelAnimationFrame(frame); }
+      };
+    }
+
+    // Keep the original tiles in place so closing a detail preserves the scroll position.
+    function expandTile(media) {
+      const playing = Array.from(story.querySelectorAll('video')).filter(video => !video.paused);
+      playing.forEach(video => video.pause());
+      const detail = media.cloneNode(false);
+      if (detail.tagName === 'VIDEO') {
+        detail.controls = true;
+        detail.muted = true;
+        detail.removeAttribute('role');
+        detail.setAttribute('aria-label', media.getAttribute('aria-label').replace(/^(Play|Pause) /, ''));
+        detail.currentTime = media.currentTime;
+      } else {
+        detail.loading = 'eager';
+      }
+      mediaView.append(detail);
+      mediaView.addEventListener('close', () => {
+        if (detail.tagName === 'VIDEO') {
+          detail.pause();
+          if (detail.readyState) media.currentTime = detail.currentTime;
+        }
+        detail.remove();
+        if (!story.contains(media) || !isLightboxCurrentlyOpen()) return;
+        playing.forEach(video => {
+          if (video.dataset.inView !== 'false') video.play().catch(() => {});
+        });
+      }, { once: true });
+      mediaView.showModal();
+      if (detail.tagName === 'VIDEO') detail.play().catch(() => {});
+    }
+
+    mediaView.addEventListener('click', event => {
+      if (event.target === mediaView || event.target.closest('button')) mediaView.close();
+    });
+
+    function setupGallery() {
+      for (const media of story.querySelectorAll('.tile > :is(img,video)')) {
+        const expand = document.createElement('button');
+        expand.type = 'button';
+        expand.className = 'tile-expand';
+        expand.setAttribute('aria-label', 'Enlarge ' + (media.alt || media.getAttribute('aria-label')));
+        expand.setAttribute('aria-haspopup', 'dialog');
+        expand.innerHTML = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3h6v6M17 3l-5.5 5.5M9 17H3v-6m0 6 5.5-5.5"/></svg>';
+        expand.addEventListener('click', () => expandTile(media));
+        media.parentElement.append(expand);
+      }
+    }
+
+    var storyObserver, weatherLoop;
+    function setupStudyMedia() {
+      const videos = story.querySelectorAll('video');
+      videos.forEach(setupWalkthrough);
+      const slider = story.querySelector('.compare-stage');
+      const comparison = story.querySelector('.checkout-verticals');
+      let advance;
+      let manual = false;
+      function setStage(stage) {
+        comparison.dataset.stage = stage;
+        comparison.querySelectorAll('[data-show]').forEach(button => {
+          button.setAttribute('aria-pressed', String(button.dataset.show === stage));
+        });
+      }
+      if (comparison) {
+        comparison.querySelectorAll('[data-show]').forEach(button => {
+          button.addEventListener('click', () => {
+            manual = true;
+            clearTimeout(advance);
+            setStage(button.dataset.show);
+          });
+        });
+      }
+      if (!window.IntersectionObserver || (!videos.length && !comparison)) return;
+      if (lightboxReduceMotion && !story.querySelector('.project-gallery')) return;
+      const weather = story.querySelector('.weather-row');
+      if (weather && !lightboxReduceMotion && window.ResizeObserver) weatherLoop = setupWeatherRow(weather);
+      storyObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          const media = entry.target;
+          if (!story.contains(media)) return;
+          const visible = entry.intersectionRatio >= .35 && isLightboxCurrentlyOpen();
+          if (media === slider) {
+            if (visible && !slider.dataset.touched) {
+              slider.classList.add('compare-hint');
+              storyObserver.unobserve(slider);
+            }
+          } else if (media === weather) {
+            weatherLoop?.setVisible(visible);
+          } else if (media === comparison) {
+            clearTimeout(advance);
+            if (visible && !manual && media.dataset.stage === 'start') {
+              advance = setTimeout(() => {
+                if (story.contains(media) && !manual) setStage('end');
+              }, 1650);
+            }
+          } else {
+            media.dataset.inView = String(visible);
+            if (!lightboxReduceMotion || !visible) syncStudyVideo(media);
+          }
+        });
+      }, { root: sheetBody, threshold: .35 });
+      videos.forEach(video => storyObserver.observe(video));
+      if (weatherLoop) storyObserver.observe(weather);
+      if (comparison) storyObserver.observe(comparison);
+      if (slider) storyObserver.observe(slider);
+    }
+
+    window.addEventListener('message', event => {
+      if (event.data?.type !== 'scout-view') return;
+      const frame = story.querySelector('.scout-preview iframe');
+      if (!frame || event.source !== frame.contentWindow) return;
+      for (const button of story.querySelectorAll('[data-scout-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.scoutView === event.data.view));
+      }
+    });
+
+    const studyIndex = sheetBody.querySelector('.study-index');
+    const indexList = studyIndex.firstElementChild;
+    let indexTargets = [];
+    let wideMedia = [];
+    let railHeight = 0;
+    let indexResize;
+    let stopComments;
+
+    function scrollToStudySection(section) {
+      const offset = section.getBoundingClientRect().top - sheetBody.getBoundingClientRect().top;
+      sheetBody.scrollTo({
+        top: sheetBody.scrollTop + offset - studyIndex.offsetHeight - 24,
+        behavior: lightboxReduceMotion ? 'instant' : 'smooth'
+      });
+    }
+
+    function setupStudyIndex(lockedLabels, selectLocked) {
+      indexList.replaceChildren();
+      const sections = Array.from(story.querySelectorAll('section[data-nav]'));
+      if (!sections.length && !lockedLabels) return;
+      const labels = [sheetTitle.dataset.startLabel, ...(lockedLabels || sections.map(section => section.dataset.nav))];
+      indexTargets = lockedLabels ? [] : [sheetTitle.parentElement, ...sections];
+      wideMedia = Array.from(story.querySelectorAll('[data-wide]'));
+      studyIndex.hidden = false;
+      if (wideMedia.length && window.ResizeObserver) {
+        indexResize = new ResizeObserver(syncStudyIndex);
+        indexResize.observe(story);
+        indexResize.observe(indexList);
+      }
+      labels.forEach((label, i) => {
+        const section = i ? sections[i - 1] : sheetTitle.parentElement;
+        if (i && section) section.id = 'study-section-' + i;
+        const link = document.createElement('a');
+        link.href = '#' + (section?.id || 'workPassword');
+        link.textContent = label;
+        if (lockedLabels && i) link.setAttribute('aria-label', label + ' (password required)');
+        if (!i) link.setAttribute('aria-current', 'location');
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          if (selectLocked) {
+            indexList.querySelector('[aria-current]')?.removeAttribute('aria-current');
+            link.setAttribute('aria-current', 'location');
+            selectLocked(i);
+            if (i) return;
+          }
+          scrollToStudySection(section);
+        });
+        indexList.append(link);
+      });
+    }
+
+    function syncStudyIndex() {
+      if (!indexTargets.length) return;
+      // Measure the original rail, not the floating row, to avoid toggling at its edges.
+      const rail = studyIndex.getBoundingClientRect();
+      const compact = studyIndex.classList.contains('is-compact');
+      if (!compact) railHeight = indexList.offsetHeight;
+      const overlaps = !studyIndex.offsetHeight && wideMedia.some(media => {
+        const rect = media.getBoundingClientRect();
+        return rect.left < rail.right + 16 && rect.bottom > rail.top - 16 &&
+          rect.top < rail.top + railHeight + 16;
+      });
+      studyIndex.classList.toggle('is-compact', overlaps);
+      const line = sheetBody.getBoundingClientRect().top + studyIndex.offsetHeight + 60;
+      let i = indexTargets.length - 1;
+      if (sheetBody.scrollTop + sheetBody.clientHeight < sheetBody.scrollHeight - 2) {
+        while (i && indexTargets[i].getBoundingClientRect().top > line) i--;
+      }
+      const active = indexList.children[i];
+      if (compact === overlaps && active.hasAttribute('aria-current')) return;
+      indexList.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      active.setAttribute('aria-current', 'location');
+      if (indexList.scrollWidth > indexList.clientWidth) {
+        indexList.scrollLeft += active.getBoundingClientRect().left - indexList.getBoundingClientRect().left
+          - (indexList.clientWidth - active.offsetWidth) / 2;
+      } else {
+        indexList.scrollTop = active.offsetTop - indexList.clientHeight / 2;
+      }
+    }
+    sheetBody.addEventListener('scroll', syncStudyIndex, { passive: true });
+
+    function setupComments(track) {
+      const region = track.closest('.scout-comments');
+      const cards = Array.from(track.children);
+      const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+      let frame, previous, position = 0, pausedUntil = 0;
+      region.querySelectorAll('button').forEach((button, i) => {
+        button.addEventListener('click', () => {
+          const width = step();
+          if (!width) return;
+          const current = Math.round(track.scrollLeft / width);
+          const next = (current + (i ? 1 : -1) + cards.length) % cards.length;
+          track.scrollTo({ left: width * next, behavior: lightboxReduceMotion ? 'instant' : 'smooth' });
+        });
+      });
+      if (lightboxReduceMotion || !window.IntersectionObserver) return;
+      // Keep an extra viewport of cards past the seam, outside the tab order.
+      const observer = new IntersectionObserver(([entry]) => {
+        cancelAnimationFrame(frame);
+        if (!entry.isIntersecting) return;
+        if (!track.classList.contains('is-running')) {
+          track.classList.add('is-running');
+          cards.forEach(card => {
+            const copy = card.cloneNode(true);
+            copy.querySelectorAll('a').forEach(link => { link.tabIndex = -1; });
+            copy.setAttribute('aria-hidden', 'true');
+            track.append(copy);
+          });
+        }
+        previous = 0;
+        frame = requestAnimationFrame(move);
+      }, { root: sheetBody });
+      function move(time) {
+        const elapsed = Math.min(time - previous, 50);
+        const length = track.children[cards.length].offsetLeft - cards[0].offsetLeft;
+        if (previous && length && time > pausedUntil && !region.querySelector(':focus-visible')) {
+          if (Math.abs(position - track.scrollLeft) > 1) position = track.scrollLeft;
+          position = (position + elapsed * .045) % length;
+          track.scrollLeft = position;
+        } else position = track.scrollLeft;
+        previous = time;
+        frame = requestAnimationFrame(move);
+      }
+      // Only direct interaction with the carousel should interrupt its motion.
+      const pause = () => { pausedUntil = performance.now() + 4000; };
+      region.addEventListener('pointerdown', pause, { passive: true });
+      region.addEventListener('wheel', event => {
+        if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) pause();
+      }, { passive: true });
+      observer.observe(track);
+      return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    }
+
+    // Keep the non-exportable key in memory only. Switching projects reuses it.
+    let workKey, pendingWork;
+    const workMedia = new Map();
+
+    function releaseWork() {
+      pendingWork?.abort();
+      pendingWork = null;
+      for (const [name, url] of workMedia) {
+        URL.revokeObjectURL(url);
+        story.style.removeProperty('--work-' + name.split('.')[0]);
+      }
+      workMedia.clear();
+    }
+
+    function initialiseStudy() {
+      setupStudyIndex();
+      const comments = story.querySelector('.comment-track');
+      if (comments) stopComments = setupComments(comments);
+      story.querySelectorAll('.study-demo').forEach(setupStudyDemo);
+      story.querySelectorAll('.study-compare').forEach(setupComparison);
+      setupStudyMedia();
+    }
+
+    function protectStudy(id, card, template) {
+      const access = document.getElementById('workAccess');
+      const salt = access.dataset.workSalt;
+      story.append(access.content.cloneNode(true));
+      const gate = story.querySelector('.work-gate');
+      const form = gate.querySelector('form');
+      const input = form.querySelector('input');
+      const button = form.querySelector('button');
+      const status = form.querySelector('[role="status"]');
+      const labels = template.dataset.sections.split('|');
+      let destination = 0;
+      setupStudyIndex(labels, i => {
+        destination = i;
+        if (!i) return;
+        form.scrollIntoView({ block: 'center', behavior: lightboxReduceMotion ? 'instant' : 'smooth' });
+        if (!input.hidden) input.focus({ preventScroll: true });
+      });
+
+      // Only public preview material enters the DOM before authentication.
+      const frost = gate.querySelector('.work-frost');
+      frost.querySelector('h3').textContent = labels[0];
+      frost.querySelector('p').textContent = card.querySelector('.bento-card-desc').textContent;
+      const sources = card.querySelectorAll('.bento-card-visual :is(img,video[poster],video[data-poster])');
+      for (const source of Array.from(sources).slice(0, 3)) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = source.dataset.poster || source.poster || source.currentSrc || source.src;
+        frost.querySelector('.work-preview').append(img);
+      }
+      const controller = new AbortController();
+      const { signal } = controller;
+      pendingWork = controller;
+      let bytes;
+
+      async function unlock(event) {
+        event?.preventDefault();
+        if (button.disabled) return;
+        if (!window.crypto?.subtle) {
+          status.textContent = 'Open this page over HTTPS or localhost to unlock it.';
+          return;
+        }
+        button.disabled = true;
+        input.readOnly = true;
+        input.removeAttribute('aria-invalid');
+        status.textContent = workKey ? 'Loading case study…' : 'Checking password…';
+        const encode = value => new TextEncoder().encode(value);
+        try {
+          let key = workKey;
+          if (!key) {
+            const secret = await crypto.subtle.importKey('raw', encode(input.value), 'PBKDF2', false, ['deriveKey']);
+            key = await crypto.subtle.deriveKey({
+              name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: encode(salt)
+            }, secret, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+          }
+          if (!bytes) {
+            const response = await fetch('assets/work/' + id + '.bin?v=' + salt, { signal });
+            if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw Error('Missing study');
+            bytes = new Uint8Array(await response.arrayBuffer());
+          }
+          const plain = await crypto.subtle.decrypt({
+            name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: encode(id)
+          }, key, bytes.subarray(12));
+          if (signal.aborted) return;
+          const data = JSON.parse(new TextDecoder().decode(plain));
+          const types = { jpg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4' };
+          for (const [name, value] of Object.entries(data.media)) {
+            const binary = atob(value);
+            const buffer = new Uint8Array(binary.length);
+            for (let i = 0; i < buffer.length; i++) buffer[i] = binary.charCodeAt(i);
+            const type = types[name.split('.').pop()];
+            const url = URL.createObjectURL(new Blob([buffer], { type }));
+            workMedia.set(name, url);
+            if (type.startsWith('image/')) story.style.setProperty('--work-' + name.split('.')[0], 'url("' + url + '")');
+          }
+          const body = document.createElement('template');
+          body.innerHTML = data.html.replace(/assets\/case-studies\/([\w.-]+)(?:\?v=\d+)?/g,
+            (path, name) => workMedia.get(name) || path);
+          workKey = key;
+          input.value = '';
+          // The overview already shows these cards before the study opens.
+          if (story.querySelector('.study-impact')) body.content.querySelector('.study-impact')?.remove();
+          gate.replaceWith(body.content);
+          initialiseStudy();
+          if (event || destination) {
+            const heading = story.querySelectorAll('section[data-nav] h3')[Math.max(0, destination - 1)];
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+            heading.scrollIntoView({ block: 'start', behavior: lightboxReduceMotion ? 'instant' : 'smooth' });
+          }
+        } catch (error) {
+          if (signal.aborted) return;
+          const incorrect = !workKey && error.name === 'OperationError';
+          form.hidden = false;
+          button.disabled = false;
+          input.readOnly = false;
+          status.textContent = incorrect ? 'Incorrect password. Try again.' : 'Couldn’t load the case study. Please try again.';
+          if (incorrect) {
+            input.setAttribute('aria-invalid', 'true');
+            input.select();
+          } else {
+            bytes = null;
+            if (workKey) {
+              button.hidden = false;
+              input.required = false;
+              button.textContent = 'Retry';
+            }
+          }
+        }
+      }
+      form.addEventListener('submit', unlock);
+      if (workKey) {
+        input.hidden = true;
+        button.hidden = true;
+        form.querySelector('h3').textContent = 'Selected work';
+        form.querySelector('.work-nda').hidden = true;
+        unlock();
+      }
+    }
+
+    // Only loopback previews can request the untracked long-form drafts.
+    const localPreview = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+    let pendingDraft;
+    function isDraftCard(card) {
+      return localPreview && card?.dataset.sideProject &&
+        new URLSearchParams(location.search).get('project')?.endsWith('-content');
+    }
+
+    async function loadSideDraft(id) {
+      const { signal } = pendingDraft = new AbortController();
+      story.setAttribute('aria-busy', 'true');
+      try {
+        const response = await fetch('.local-studies/' + id + '.html', { signal, cache: 'no-store' });
+        if (!response.ok) throw Error('Missing draft');
+        const draft = document.createElement('template');
+        draft.innerHTML = await response.text();
+        if (signal.aborted) return;
+        if (!draft.content.querySelector('section[data-nav]')) throw Error('Invalid draft');
+        const scout = draft.content.querySelector('.scout-preview iframe');
+        if (scout) {
+          const shortcuts = draft.content.querySelectorAll('[data-scout-view]');
+          shortcuts.forEach(button => {
+            button.disabled = true;
+            button.addEventListener('click', () => {
+              // The sandbox has an opaque origin. Send only the requested view.
+              scout.contentWindow.postMessage({ type: 'scout-demo', view: button.dataset.scoutView }, '*');
+            });
+          });
+          scout.addEventListener('load', () => {
+            shortcuts.forEach(button => { button.disabled = false; });
+          });
+          scout.src = scout.dataset.src + '#' + document.documentElement.dataset.theme;
+        }
+        story.append(draft.content);
+        initialiseStudy();
+      } catch (error) {
+        if (signal.aborted) return;
+        const notice = document.createElement('p');
+        notice.textContent = 'The local draft could not be loaded. ';
+        const link = document.createElement('a');
+        link.href = '?project=' + id;
+        link.textContent = 'View the gallery';
+        notice.append(link);
+        story.append(notice);
+        console.error(error);
+      } finally {
+        if (!signal.aborted) story.removeAttribute('aria-busy');
+      }
+    }
+
+    function clearProjectContent() {
+      pendingDraft?.abort();
+      pendingDraft = null;
+      story.removeAttribute('aria-busy');
+      if (mediaView.open) mediaView.close();
+      sheetBody.classList.remove('has-side-gallery');
+      releaseWork();
+      stopComments?.();
+      stopComments = null;
+      indexResize?.disconnect();
+      indexResize = null;
+      wideMedia = [];
+      studyIndex.classList.remove('is-compact');
+      indexTargets = [];
+      indexList.replaceChildren();
+      studyIndex.hidden = true;
+      sheetTitle.parentElement.querySelector('.project-sheet-app')?.remove();
+      sheetLinks.replaceChildren();
+      story.replaceChildren();
+    }
+
     function updateProjectSheet(activeCard) {
       var title = activeCard.querySelector('.bento-card-title');
       var description = activeCard.querySelector('.bento-card-desc');
       lightbox.classList.add('has-project-sheet');
-      var links = document.getElementById('projectSheetLinks');
+      clearProjectContent();
       document.getElementById('projectSheetBadge').textContent = activeCard.dataset.sheetBadge;
-      links.replaceChildren();
-      activeCard.querySelectorAll('.bento-card-body a').forEach(function(link) {
-        links.appendChild(link.cloneNode(true));
-      });
-      links.hidden = !links.childElementCount;
+      sheetTitle.dataset.startLabel = activeCard.dataset.sideProject ? 'User problem' : 'Overview';
       sheetTitle.textContent = title.innerText.replace(/\s+/g, ' ').trim();
-      sheetDescription.textContent = description.textContent;
+      var activeId = getCarouselCardId(activeCard);
+      var template = document.getElementById('study-' + activeId);
+      const draft = isDraftCard(activeCard);
+      const gallery = activeCard.dataset.sideProject && !draft;
+      if (gallery) sheetBody.classList.add('has-side-gallery');
+      const headline = template?.dataset.headline;
+      sheetTitle.parentElement.classList.toggle('has-headline', Boolean(headline));
+      if (headline) {
+        const name = document.createElement('span');
+        name.textContent = activeCard.dataset.sideProject
+          ? activeCard.dataset.sheetBadge
+          : (template.dataset.projectName || sheetTitle.textContent) + ' · ' + activeCard.dataset.sheetBadge;
+        sheetTitle.replaceChildren(name, headline);
+      }
+      var hasFullStudy = Boolean(template && !template.hasAttribute('data-summary-only'));
+      var cover = activeCard.dataset.sideProject || activeCard.dataset.brand;
+      if (activeCard.classList.contains('bento-card--f1-alexa')) cover = 'f1';
+      if (cover) scroller.dataset.cover = cover;
+      else delete scroller.dataset.cover;
+      caseStudyNote.querySelector('span').textContent = hasFullStudy ? 'Ask me about this project' : 'Reach out for case study';
+      sheetDescription.hidden = hasFullStudy;
+      sheetDescription.textContent = hasFullStudy ? '' : description.textContent;
+      story.hidden = !template;
+      if (template) {
+        var content = template.content.cloneNode(true);
+        const appHeader = content.querySelector('.project-sheet-app');
+        const visit = activeCard.querySelector('.side-project-link:not(.side-project-read-more)');
+        if (appHeader && visit && activeCard.dataset.sideProject) {
+          const link = visit.cloneNode(true);
+          link.setAttribute('aria-label', visit.textContent.trim());
+          appHeader.appendChild(link);
+        }
+        if (appHeader) sheetTitle.before(appHeader);
+        if (activeCard.dataset.sideProject) content.querySelector('.study-overview')?.remove();
+        if (draft) content.querySelectorAll('.project-gallery, .newsletter-intro, .gallery-weather, .phone-strip, .scout-comments, .fairday-today').forEach(el => el.remove());
+        if (gallery) {
+          const notice = document.createElement('aside');
+          notice.className = 'study-coming-soon';
+          notice.textContent = 'Full case study coming soon.';
+          const post = activeCard.querySelector('.side-project-read-more');
+          if (post) {
+            const link = post.cloneNode(false);
+            link.className = 'study-post';
+            link.removeAttribute('aria-label');
+            link.textContent = 'Read the LinkedIn post ↗';
+            notice.append(link);
+          }
+          content.querySelector('.study-lead').after(notice);
+        }
+        story.appendChild(content);
+        if (template.hasAttribute('data-protected')) protectStudy(activeId, activeCard, template);
+        else if (draft) loadSideDraft(activeId);
+        else if (gallery) {
+          setupGallery();
+          initialiseStudy();
+        }
+        else initialiseStudy();
+      }
+      activeCard.querySelectorAll('.bento-card-body a').forEach(function(link) {
+        sheetLinks.appendChild(link.cloneNode(true));
+      });
+      sheetLinks.hidden = !sheetLinks.childElementCount;
       summary.hidden = false;
       dialog.setAttribute('aria-labelledby', sheetTitle.id);
       sheetBody.scrollTop = 0;
-      var activeId = getCarouselCardId(activeCard);
       summary.dataset.projectId = activeId;
       var url = new URL(location.href);
-      if (url.searchParams.get('project') !== activeId) {
+      const route = draft ? activeId + '-content' : activeId;
+      if (url.searchParams.get('project') !== route) {
         var switching = url.searchParams.has('project');
-        url.searchParams.set('project', activeId);
+        url.searchParams.set('project', route);
         if (switching) history.replaceState(history.state, '', url);
         else history.pushState(Object.assign({}, history.state, { portfolioSheet: true }), '', url);
       }
     }
 
-    function updateWorkLightboxSwitcher(activeCard) {
+    function setSwitcherGroup(cards) {
+      if (switcherCards === cards) return;
+      switcherCards = cards;
+      workSwitcher.setAttribute('aria-label', cards === sideProjectCards ? 'Side projects' : 'Selected work');
+      workSwitcherTrack.replaceChildren(workSwitcherIndicator);
+      workSwitcherTrack.scrollLeft = 0;
+      cards.forEach(function(card) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fab-nav__link asset-lightbox-work-switcher__btn';
+        btn.dataset.workCardId = getCarouselCardId(card);
+        const label = document.createElement('span');
+        label.className = 'fab-nav__label';
+        label.textContent = getWorkLightboxSwitchLabel(card);
+        btn.appendChild(label);
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          switchWorkLightboxToCard(card);
+        });
+        workSwitcherTrack.appendChild(btn);
+      });
+    }
+
+    function updateWorkLightboxSwitcher(activeCard, preview) {
       if (!workSwitcher || !workSwitcherTrack || !activeCard) {
         hideWorkLightboxSwitcher();
         return;
       }
 
+      setSwitcherGroup(activeCard.dataset.sideProject ? sideProjectCards : workCarouselCards);
       workSwitcher.hidden = false;
       lightbox.classList.add('has-work-switcher');
 
-      updateProjectSheet(activeCard);
+      if (!preview) updateProjectSheet(activeCard);
       var activeId = getCarouselCardId(activeCard);
       var activeBtn = null;
       workSwitcherTrack.querySelectorAll('.asset-lightbox-work-switcher__btn').forEach(function(btn) {
@@ -3922,11 +4878,9 @@
         if (isActive) activeBtn = btn;
       });
 
-      if (activeBtn) {
-        scrollFabTrackToActive(workSwitcherTrack, activeBtn);
-      }
-
       requestAnimationFrame(function() {
+        if (workSwitcher.hidden || !activeBtn?.classList.contains('is-active')) return;
+        scrollFabTrackToActive(workSwitcherTrack, activeBtn);
         syncWorkSwitcherIndicator();
       });
 
@@ -3934,161 +4888,29 @@
       syncProjectNavZones();
     }
 
-    function getWorkLightboxProjectState() {
-      if (!workCarouselCards.length || !workSwitcher || workSwitcher.hidden) return null;
-
-      var activeBtn = workSwitcherTrack.querySelector('.asset-lightbox-work-switcher__btn.is-active');
-      if (!activeBtn) return null;
-
-      var activeId = activeBtn.dataset.workCardId;
-      var currentIndex = -1;
-
-      workCarouselCards.forEach(function(card, index) {
-        if (getCarouselCardId(card) === activeId) currentIndex = index;
-      });
-
-      if (currentIndex < 0) return null;
-
-      return {
-        currentIndex: currentIndex,
-        total: workCarouselCards.length
-      };
-    }
-
-    function hideProjectNavPill() {
-      projectNavPillActiveZone = null;
-      if (projectNavPillHost) projectNavPillHost.hidden = true;
-      if (!projectNavPill) return;
-      projectNavPill.classList.remove('is-visible');
-      projectNavPill.innerHTML = '';
-      if (projectNavPrev) projectNavPrev.classList.remove('is-zone-hovered');
-      if (projectNavNext) projectNavNext.classList.remove('is-zone-hovered');
-    }
-
-    function isPointerNearCloseButton(clientX, clientY) {
-      if (!closeBtn) return false;
-      var rect = closeBtn.getBoundingClientRect();
-      var pad = 18;
-      return (
-        clientX >= rect.left - pad &&
-        clientX <= rect.right + pad &&
-        clientY >= rect.top - pad &&
-        clientY <= rect.bottom + pad
-      );
-    }
-
-    function shouldSuppressProjectNavHover(zone, clientX, clientY) {
-      return zone === projectNavNext && isPointerNearCloseButton(clientX, clientY);
-    }
-
-    var projectNavArrowPrev = '<span class="asset-lightbox-project-nav__pill-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-    var projectNavArrowNext = '<span class="asset-lightbox-project-nav__pill-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
-
-    var projectNavPillHostPadding = 36;
-
-    function setProjectNavPillPosition(clientX, clientY) {
-      var positionTarget = getProjectNavPillPositionTarget();
-      if (!positionTarget) return;
-      projectNavPillX = clientX;
-      projectNavPillY = clientY;
-      if (projectNavPillRafId) return;
-      projectNavPillRafId = requestAnimationFrame(function() {
-        var halfW = projectNavPill ? projectNavPill.offsetWidth / 2 : 0;
-        var halfH = projectNavPill ? projectNavPill.offsetHeight / 2 : 0;
-        positionTarget.style.left = (projectNavPillX - halfW - projectNavPillHostPadding) + 'px';
-        positionTarget.style.top = (projectNavPillY - halfH - projectNavPillHostPadding) + 'px';
-        projectNavPillRafId = null;
-      });
-    }
-
-    function showProjectNavPill(zone, label, direction, clientX, clientY) {
-      if (!projectNavPill || !projectNavSupportsHover || isLightboxContentSwitching) return;
-      ensureProjectNavPillPortaled();
-      projectNavPillActiveZone = zone;
-      if (direction < 0) {
-        projectNavPill.innerHTML = projectNavArrowPrev + '<span class="asset-lightbox-project-nav__pill-label">' + label + '</span>';
-      } else {
-        projectNavPill.innerHTML = '<span class="asset-lightbox-project-nav__pill-label">' + label + '</span>' + projectNavArrowNext;
-      }
-      if (projectNavPillHost) {
-        projectNavPillHost.hidden = false;
-        projectNavPillHost.setAttribute('aria-hidden', 'false');
-      }
-      projectNavPill.classList.add('is-visible');
-      setProjectNavPillPosition(clientX, clientY);
-      requestAnimationFrame(function() {
-        setProjectNavPillPosition(clientX, clientY);
-      });
+    function adjacentProject(direction) {
+      if (!workSwitcher || workSwitcher.hidden) return null;
+      const active = workSwitcherTrack.querySelector('.asset-lightbox-work-switcher__btn.is-active');
+      if (!active) return null;
+      const index = switcherCards.findIndex(card => getCarouselCardId(card) === active.dataset.workCardId);
+      return index < 0 ? null : switcherCards[index + direction];
     }
 
     function syncProjectNavZones() {
       if (!projectNav || !projectNavPrev || !projectNavNext) return;
 
-      var state = getWorkLightboxProjectState();
+      const previous = !lightbox.hidden && adjacentProject(-1);
+      const next = !lightbox.hidden && adjacentProject(1);
+      projectNav.hidden = !previous && !next;
+      projectNav.setAttribute('aria-hidden', String(projectNav.hidden));
 
-      if (!state || lightbox.hidden) {
-        projectNav.hidden = true;
-        projectNav.setAttribute('aria-hidden', 'true');
-        projectNavPrev.hidden = true;
-        projectNavNext.hidden = true;
-        hideProjectNavPill();
-        return;
+      function updateZone(zone, card, label) {
+        zone.hidden = zone.disabled = !card;
+        zone.setAttribute('aria-label', card ? label + ' · ' + getWorkLightboxSwitchLabel(card) : label);
       }
 
-      var hasPrev = state.currentIndex > 0;
-      var hasNext = state.currentIndex < state.total - 1;
-
-      projectNav.hidden = !(hasPrev || hasNext);
-      projectNav.setAttribute('aria-hidden', projectNav.hidden ? 'true' : 'false');
-      projectNavPrev.hidden = !hasPrev;
-      projectNavPrev.disabled = !hasPrev;
-      projectNavNext.hidden = !hasNext;
-      projectNavNext.disabled = !hasNext;
-
-      if (!hasPrev && projectNavPillActiveZone === projectNavPrev) hideProjectNavPill();
-      if (!hasNext && projectNavPillActiveZone === projectNavNext) hideProjectNavPill();
-    }
-
-    function bindProjectNavZone(zone, label, direction) {
-      if (!zone) return;
-
-      zone.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (zone.disabled || zone.hidden || isLightboxContentSwitching) return;
-        var navDirection = parseInt(zone.dataset.direction, 10);
-        if (!navDirection) return;
-        if (navigateWorkLightboxProject(navDirection)) {
-          hideProjectNavPill();
-        }
-      });
-
-      if (!projectNavSupportsHover) return;
-
-      zone.addEventListener('pointerenter', function(e) {
-        if (zone.disabled || zone.hidden || isLightboxContentSwitching) return;
-        if (shouldSuppressProjectNavHover(zone, e.clientX, e.clientY)) return;
-        showProjectNavPill(zone, label, direction, e.clientX, e.clientY);
-      });
-
-      zone.addEventListener('pointermove', function(e) {
-        if (shouldSuppressProjectNavHover(zone, e.clientX, e.clientY)) {
-          if (projectNavPillActiveZone === zone) hideProjectNavPill();
-          return;
-        }
-        if (projectNavPillActiveZone !== zone || zone.disabled || zone.hidden || isLightboxContentSwitching) return;
-        setProjectNavPillPosition(e.clientX, e.clientY);
-      });
-
-      zone.addEventListener('pointerleave', function() {
-        if (projectNavPillActiveZone === zone) hideProjectNavPill();
-      });
-    }
-
-    function initProjectNavZones() {
-      if (!projectNav) return;
-      bindProjectNavZone(projectNavPrev, 'Previous project', -1);
-      bindProjectNavZone(projectNavNext, 'Next project', 1);
+      updateZone(projectNavPrev, previous, 'Previous project');
+      updateZone(projectNavNext, next, 'Next project');
     }
 
     function syncLightboxContentAlignment() {
@@ -4117,7 +4939,6 @@
       isLightboxContentSwitching = true;
       deferLightboxPlayback = true;
       pendingLightboxPlayback = [];
-      hideProjectNavPill();
       track.classList.add('is-fading-out');
 
       clearTimeout(lightboxContentSwitchTimer);
@@ -4140,6 +4961,11 @@
 
     function switchWorkLightboxToCard(sourceCard) {
       if (!sourceCard || !isLightboxCurrentlyOpen() || isLightboxContentSwitching) return;
+      if (sourceCard.dataset.sideProject) {
+        updateWorkLightboxSwitcher(sourceCard, true);
+        openSideProject(sourceCard);
+        return;
+      }
 
       var sourceVisual = sourceCard.querySelector('.bento-card-visual');
       if (!sourceVisual) return;
@@ -4147,7 +4973,8 @@
       var containers = getMediaContainersInVisual(sourceCard);
       if (!containers.length) return;
 
-      updateWorkLightboxSwitcher(sourceCard);
+      // Highlight the destination immediately, then mount its story with the new media.
+      updateWorkLightboxSwitcher(sourceCard, true);
 
       if (usesCardFramedLightbox(sourceCard)) {
         openLightboxWithGroupedVisual(sourceVisual, sourceCard, null);
@@ -4177,17 +5004,6 @@
             openWorkVisualLightbox(card.querySelector('.bento-card-visual'), card);
           });
         }
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'fab-nav__link asset-lightbox-work-switcher__btn';
-        btn.dataset.workCardId = getCarouselCardId(card);
-        btn.innerHTML = '<span class="fab-nav__label">' + getWorkLightboxSwitchLabel(card) + '</span>';
-        btn.addEventListener('click', function(e) {
-          e.preventDefault();
-          e.stopPropagation();
-          switchWorkLightboxToCard(card);
-        });
-        workSwitcherTrack.appendChild(btn);
       });
 
       window.addEventListener('resize', function() {
@@ -4272,14 +5088,6 @@
       return !!(card && card.closest('#workCarousel'));
     }
 
-    function resolveLightboxVideoSrc(video) {
-      if (!video) return '';
-      if (video.closest('.phone-mockup--desktop-walkthrough')) {
-        return video.getAttribute('data-src') || video.getAttribute('src') || '';
-      }
-      return resolveCarouselVideoSrc(video) || video.getAttribute('src') || video.getAttribute('data-src') || '';
-    }
-
     function hydrateVisualVideos(sourceVisual, visualClone) {
       var srcVideos = sourceVisual.querySelectorAll('video');
       var cloneVideos = visualClone.querySelectorAll('video');
@@ -4299,7 +5107,7 @@
         if (!sourceVideo) sourceVideo = srcVideos[index];
         if (!sourceVideo) return;
 
-        var url = resolveLightboxVideoSrc(sourceVideo);
+        var url = resolveCarouselVideoSrc(sourceVideo);
         if (!url) return;
 
         prepareDesktopWalkthroughVideo(cloneVideo);
@@ -4382,11 +5190,13 @@
     }
 
     function revealLightbox() {
+      if (document.body.classList.contains('brand-active')) clearBrandNow();
       pointerHoverIntent.suppress();
       document.documentElement.classList.add('is-asset-lightbox-open');
       lightbox.hidden = false;
       lightbox.setAttribute('aria-hidden', 'false');
-      ensureProjectNavPillPortaled();
+      // A hidden sheet has no scroll box when updateProjectSheet runs.
+      sheetBody.scrollTop = 0;
       // Resolve the transparent starting style before beginning the fade.
       lightbox.getBoundingClientRect();
       lightbox.classList.add('is-open');
@@ -4491,6 +5301,13 @@
     }
 
     function pauseLightboxVideos() {
+      weatherLoop?.destroy();
+      weatherLoop = null;
+      if (storyObserver) {
+        storyObserver.disconnect();
+        storyObserver = null;
+      }
+      story.querySelectorAll('video').forEach(function(video) { video.pause(); });
       lightboxVideos.forEach(function(video) {
         video.pause();
       });
@@ -4534,9 +5351,7 @@
         bindMediaReadyState(video);
 
         if (video.paused || video.ended) {
-          video.play().catch(function(error) {
-            if (error.name === 'NotAllowedError') video.controls = true;
-          });
+          video.play().catch(function() { /* Tap to play when autoplay is restricted. */ });
         }
       };
 
@@ -4619,24 +5434,10 @@
     }
 
     function navigateWorkLightboxProject(direction) {
-      if (!workCarouselCards.length || workSwitcher.hidden || isLightboxContentSwitching) return false;
-
-      var activeBtn = workSwitcherTrack.querySelector('.asset-lightbox-work-switcher__btn.is-active');
-      if (!activeBtn) return false;
-
-      var activeId = activeBtn.dataset.workCardId;
-      var currentIndex = -1;
-
-      workCarouselCards.forEach(function(card, index) {
-        if (getCarouselCardId(card) === activeId) currentIndex = index;
-      });
-
-      if (currentIndex < 0) return false;
-
-      var nextIndex = currentIndex + direction;
-      if (nextIndex < 0 || nextIndex >= workCarouselCards.length) return false;
-
-      switchWorkLightboxToCard(workCarouselCards[nextIndex]);
+      if (isLightboxContentSwitching) return false;
+      const destination = adjacentProject(direction);
+      if (!destination) return false;
+      switchWorkLightboxToCard(destination);
       return true;
     }
 
@@ -4659,12 +5460,12 @@
         }
       }
       clearTimeout(lightboxContentSwitchTimer);
-      hideProjectNavPill();
       lightbox.classList.remove('is-open');
       releaseSheetDrag();
 
       function finishClose() {
         if (isLightboxCurrentlyOpen()) return;
+        sheetBody.scrollTop = 0;
         lightbox.hidden = true;
         lightbox.setAttribute('aria-hidden', 'true');
         pauseLightboxVideos();
@@ -4673,7 +5474,7 @@
         pendingLightboxPlayback = [];
         track.classList.remove('is-fading-out');
         hideWorkLightboxSwitcher();
-        restoreProjectNavPillHome();
+        clearProjectContent();
         scroller.classList.remove('is-content-overflowing');
         track.innerHTML = '';
         activeLightboxItemIndex = 0;
@@ -4734,12 +5535,13 @@
           video.muted = true;
           video.playsInline = true;
           video.preload = 'auto';
-          video.controls = shouldUseLightboxNativeControls(workCard);
+
           video.disablePictureInPicture = true;
           video.setAttribute('playsinline', '');
           video.setAttribute('disablepictureinpicture', '');
           video.setAttribute('aria-label', item.label);
           if (item.poster) video.poster = item.poster;
+          setupWalkthrough(video);
           bindLightboxVideoLoop(video);
           figure.appendChild(video);
           video.src = item.src;
@@ -4758,6 +5560,9 @@
           var img = document.createElement('img');
           img.alt = item.label;
           img.decoding = 'async';
+          if (workCard?.dataset.sideProject === 'future-proof') {
+            figure.classList.add('asset-lightbox-item--cover');
+          }
           figure.appendChild(img);
           img.src = item.src;
           bindMediaReadyState(img);
@@ -4812,7 +5617,7 @@
       function applyItems() {
         mountLightboxItems(items, focusIndex, sourceCard);
 
-        if (sourceCard && sourceCard.closest('#workCarousel')) {
+        if (isWorkCarouselCard(sourceCard) || sourceCard?.dataset.sideProject) {
           updateWorkLightboxSwitcher(sourceCard);
         } else {
           hideWorkLightboxSwitcher();
@@ -4891,7 +5696,7 @@
 
     document.querySelectorAll('.card-stack--interactive').forEach(bindInteractiveStack);
 
-    var sideProjectCards = Array.from(document.querySelectorAll('#sideProjectsCarousel .side-project-card'));
+    var sideProjectCards = Array.from(document.querySelectorAll('#sideProjectsCarousel .carousel-slide:not(.carousel-slide--clone) .side-project-card'));
     sideProjectCards.forEach(function(card) {
       card.addEventListener('click', function(event) {
         if (!event.target.closest('a')) openSideProject(card);
@@ -4997,10 +5802,21 @@
     });
 
     document.addEventListener('keydown', function(e) {
-      if (lightbox.hidden || !lightbox.classList.contains('is-open')) return;
+      if (mediaView.open || lightbox.hidden || !lightbox.classList.contains('is-open')) return;
 
       if (e.key === 'Escape') {
         closeLightbox();
+        return;
+      }
+
+      if (e.target.closest?.('.work-access, .study-index, .comment-track, .study-impact, .study-scroll, .study-compare, .checkout-verticals, .weather-row')) return;
+      if (e.target.closest?.('.study-controls') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        var buttons = Array.from(e.target.parentElement.children);
+        var nextIndex = buttons.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : -1);
+        var nextButton = buttons[(nextIndex + buttons.length) % buttons.length];
+        nextButton.focus();
+        nextButton.click();
         return;
       }
 
@@ -5019,12 +5835,20 @@
     });
 
     initWorkLightboxSwitcher();
-    ensureProjectNavPillHost();
-    initProjectNavZones();
+    [projectNavPrev, projectNavNext].forEach(function(button) {
+      button?.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (button.disabled || button.hidden || isLightboxContentSwitching) return;
+        navigateWorkLightboxProject(Number(button.dataset.direction));
+      });
+    });
 
     function readProjectLocation() {
       var id = new URL(location.href).searchParams.get('project');
-      var card = workCarouselCards.concat(sideProjectCards).find(function(candidate) { return getCarouselCardId(candidate) === id; });
+      var card = workCarouselCards.concat(sideProjectCards).find(function(candidate) {
+        const project = getCarouselCardId(candidate);
+        return project === id || (candidate.dataset.sideProject && project + '-content' === id);
+      });
       if (card) {
         if (card.classList.contains('side-project-card')) openSideProject(card);
         else if (isLightboxCurrentlyOpen()) switchWorkLightboxToCard(card);
