@@ -392,6 +392,142 @@
     }, prepDuration);
   }
 
+  const enableNameCycles = false;
+
+  // Width and three alternate outlines, in units of 1/100 cap height.
+  // Each column is a mixed setting. Curves overshoot the caps slightly.
+  const nameGlyphs = {
+    A: [93,
+      'M0 100 37 0H55L93 100H75L66 77H25L17 100ZM30 62H61L46 17Z',
+      'M0 100V89H8V71H14V54H20V36H26V18H32V0H61V18H67V36H73V54H79V71H85V89H93V100H55V89H66V77H60V71H33V77H27V89H38V100ZM29 54H64V48H58V36H52V18H41V36H35V48H29Z',
+      'M7 17Q24 -2 49 -2C74 -2 83 11 83 34V81L93 94V100H66L64 85Q52 102 30 102C12 102 0 91 0 75 0 52 23 40 64 36V26Q64 7 39 8L20 31ZM64 46C37 49 20 56 20 71 20 82 27 87 38 87Q53 87 64 73Z'],
+    L: [80,
+      'M4 0H44V15H32V86H62V80H68V70H80V88H74V100H0V86H14V15H4Z',
+      'M0 0H44L29 10V90H53L80 62 76 100H0L10 91V9Z',
+      'M0 7 18 0V82H63V72H78V88H67V100H12V88H0Z'],
+    E: [78,
+      'M78 49 17 58C18 77 29 87 47 87Q63 87 77 72C73 92 58 102 38 102 14 102 0 84 0 56 0 23 19 -2 46 -2 68 -2 79 17 78 49ZM17 48 61 41Q61 17 46 9C31 9 19 26 17 48Z',
+      'M3 0H77V15H20V41H69V56H20V85H78V100H3Z',
+      'M7 0H78V21H64V14H21V21H15V42H64V57H15V79H21V86H64V79H78V100H7V93H0V7H7Z'],
+    X: [86,
+      'M0 0H21V7H28V21H35V35H51V21H58V7H65V0H86V14H72V28H65V42H58V58H65V72H72V86H86V100H65V93H58V79H51V65H35V79H28V93H21V100H0V86H14V72H21V58H28V42H21V28H14V14H0Z',
+      'M0 8Q7 -2 16 -2C31 -2 39 14 47 36L63 11Q70 -1 78 -1Q86 -1 86 7T78 16L70 15 51 46C58 66 65 85 75 85L86 80Q79 102 63 102C51 102 45 85 38 62L20 91Q13 102 7 102Q0 102 0 94T8 85L15 86 34 53C26 28 20 14 12 14L0 19Z',
+      'M0 0H21L43 35 66 0H85L53 48 86 100H65L42 63 18 100H0L32 50Z'],
+    N: [84,
+      'M1 100V0H19L66 71V0H83V100H66L18 29V100Z',
+      'M0 100V0H21V7H28V21H35V28H42V35H49V49H56V56H63V63H70V0H84V100H63V93H56V79H49V72H42V65H35V51H28V44H21V37H14V100Z',
+      'M1 6 19 -1V18Q32 -2 54 -2C74 -2 83 12 83 34V100H65V36Q65 14 48 14C35 14 25 23 19 34V100H1Z'],
+    G: [94,
+      'M94 14 78 30 62 8C37 7 19 27 19 52 19 73 31 86 54 86Q67 86 75 81V59H53L57 46H93V85Q73 102 46 102C19 102 0 85 0 59 0 24 26 -2 60 -2Q80 -2 94 14Z',
+      'M89 0V63Q89 102 45 102Q19 102 6 86L18 75Q29 87 45 87Q71 87 71 64V58Q61 69 42 69C20 69 3 55 3 34S20 -2 42 -2Q61 -2 71 10V0ZM21 34C21 47 32 55 46 55S71 47 71 34 60 13 46 13 21 21 21 34Z',
+      'M21 0H73V7H87V14H94V29H79V21H72V14H29V21H22V28H15V72H22V79H29V86H72V79H79V59H51V45H94V86H87V93H73V100H21V93H7V86H0V14H7V7H21Z'],
+    U: [82,
+      'M0 0H17V72H24V79H31V86H51V79H58V72H65V0H82V79H75V86H68V93H61V100H21V93H14V86H7V79H0Z',
+      'M0 7 18 0V65Q18 87 36 87C47 87 58 79 63 66V7L81 0V100H63V83Q52 102 29 102C10 102 0 90 0 68Z',
+      'M0 0H17V60Q17 86 41 86T65 60V0H82V61Q82 102 41 102T0 61Z'],
+    Y: [83,
+      'M0 6 18 -1 43 59 65 0H83L49 82C42 99 27 105 5 100L7 85Q31 90 35 77Z',
+      'M0 0H17V14H24V28H31V42H52V28H59V14H66V0H83V21H76V35H69V49H62V56H51V86H62V100H21V86H32V56H21V49H14V35H7V21H0Z',
+      'M0 0H20L42 42 64 0H83L50 59V100H33V59Z']
+  };
+
+  function initNameCycles(words, playIntro) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const seen = new Set();
+    const hold = 250;
+    const passes = 3;
+    const duration = 2560;
+    const fadeOut = 300;
+
+    words.forEach((word, side) => {
+      const original = word.querySelector('.name-text');
+      const text = original.textContent.toUpperCase();
+      const layer = document.createElement('span');
+      layer.className = 'name-alternates';
+      layer.setAttribute('aria-hidden', 'true');
+
+      // One outline for both the ordinary ink and the existing hover artwork.
+      // Use the same cap grid on every screen, including the curved overshoots.
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.style.position = 'absolute';
+      const clip = document.createElementNS(svgNS, 'clipPath');
+      clip.id = 'name-shapes-' + side;
+      clip.setAttribute('clipPathUnits', 'objectBoundingBox');
+      svg.appendChild(clip);
+      word.appendChild(svg);
+
+      const gap = 5;
+      const width = Array.from(text).reduce((w, c) => w + nameGlyphs[c][0] + gap, -gap);
+      let x = 0;
+      const letters = Array.from(text, (char, i) => {
+        const [advance, ...forms] = nameGlyphs[char];
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('clip-rule', 'evenodd');
+        path.setAttribute('transform', 'scale(' + 1 / width + ' ' + 1 / 104 + ') translate(' + x + ' 2)');
+        clip.appendChild(path);
+        x += advance + gap;
+        const start = seen.has(char) ? 1 : 0;
+        seen.add(char);
+        return { path, forms, start, delay: (side ? text.length - 1 - i : i) * 24 };
+      });
+      layer.style.clipPath = 'url(#' + clip.id + ')';
+      const palette = original.querySelector('.name-fill');
+      if (palette) layer.appendChild(palette.cloneNode(true));
+      word.appendChild(layer);
+
+      // Each word owns its replay. Leaving a hover fades out its current
+      // shapes without cutting short the automatic opening sequence.
+      let frame, started, playingIntro;
+      let hovered = matchMedia('(hover: hover)').matches && word.matches(':hover');
+      function stop() {
+        cancelAnimationFrame(frame);
+        word.classList.remove('is-cycling');
+        playingIntro = false;
+      }
+      function tick() {
+        const elapsed = performance.now() - started;
+        if (elapsed >= duration - fadeOut) playingIntro = false;
+        if ((!playingIntro && !hovered) || reduced.matches || document.hidden) {
+          stop();
+          return;
+        }
+        for (const letter of letters) {
+          // Carry the opening rhythm straight into the hover loop.
+          const step = Math.max(0, Math.floor((elapsed - letter.delay) / hold));
+          const beat = hovered ? step : Math.min(passes * letter.forms.length - 1, step);
+          if (beat === letter.beat) continue;
+          letter.beat = beat;
+          letter.path.setAttribute('d', letter.forms[(letter.start + beat) % letter.forms.length]);
+        }
+        frame = requestAnimationFrame(tick);
+      }
+      function play(intro) {
+        if (word.classList.contains('is-cycling') || reduced.matches || document.hidden) return;
+        layer.style.top = word.querySelector('.perch').offsetTop + 'px';
+        started = performance.now();
+        playingIntro = intro;
+        word.classList.add('is-cycling');
+        tick();
+      }
+      word.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'touch') return;
+        hovered = true;
+        play(false);
+      });
+      function endHover() {
+        hovered = false;
+        if (!playingIntro) stop();
+      }
+      word.addEventListener('pointerleave', endHover);
+      word.addEventListener('pointercancel', endHover);
+      if (playIntro || hovered) play(playIntro);
+    });
+  }
+
   // The name opens horizontally on desktop and vertically on mobile.
   function playHeroIntro() {
     const name = document.querySelector('.hero-name');
@@ -403,6 +539,7 @@
     }
 
     const words = Array.from(name.children);
+    const splitting = root.classList.contains('hero-pending');
     const joined = words.map(word => word.getBoundingClientRect());
     root.classList.remove('hero-pending');
     const split = words.map(word => word.getBoundingClientRect());
@@ -417,6 +554,14 @@
       });
     });
 
+    // Only the two word motions gate the lettering. Copy and page reveal
+    // keep their original timings even if the split is cancelled.
+    if (enableNameCycles) {
+      Promise.all(animations.map(a => a.finished)).then(
+        () => initNameCycles(words, splitting),
+        () => initNameCycles(words, false)
+      );
+    }
     name.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: 450, easing: 'ease-out'
     });
@@ -572,8 +717,7 @@
     const surfaces = cards.map(card => card.querySelector('.review-surface'));
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const count = cards.length;
-    const maxStep = 11 * Math.PI / 180;
-    const spacing = .79;
+    const spacing = .94;
     const wrap = n => ((n % count) + count) % count;
     const offset = (i, from) => wrap(i - from + count / 2) - count / 2;
     let position = 0, target = 0, frame = 0, drag, dragged = false;
@@ -663,6 +807,8 @@
       const height = cards[0].offsetHeight;
       const edge = track.clientWidth / 2;
       first = width * spacing;
+      // Limit the extra overlap at the lower corners on tall phone cards.
+      const maxStep = Math.min(11 * Math.PI / 180, .14 * width / height);
       // The lower edges are tangent to a circle. Reserve its drop at the
       // viewport edge, plus room for the shadow and pointer tilt.
       const innerRadius = Math.max(first / Math.sin(maxStep) - height / 2, edge * 2.4);
@@ -719,16 +865,17 @@
     });
 
     track.addEventListener('pointerdown', event => {
-      if (dialog.open || event.button !== 0 || !event.isPrimary) return;
+      if (dialog.open || drag || event.button !== 0 || !event.isPrimary) return;
       dragged = false;
-      drag = { id: event.pointerId, x: event.clientX, time: event.timeStamp };
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
       schedule();
     });
     track.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x;
-      if (!dragged && Math.abs(dx) < 6) return;
       if (!dragged) {
+        const threshold = event.pointerType === 'touch' ? 10 : 6;
+        if (Math.abs(dx) < threshold || Math.abs(dx) <= Math.abs(event.clientY - drag.y)) return;
         cancelAnimationFrame(frame);
         track.setPointerCapture(drag.id);
         track.classList.add('is-dragging');
@@ -753,7 +900,11 @@
       drag = null;
       schedule();
     }
-    track.addEventListener('lostpointercapture', release);
+    // Touch starts with implicit capture on the tapped child. Transferring
+    // capture to the fan fires a bubbling loss event from that child.
+    track.addEventListener('lostpointercapture', event => {
+      if (event.target === track) release(event);
+    });
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
     window.addEventListener('blur', release);
@@ -3803,7 +3954,7 @@
           layer.dataset.word = word.textContent;
           fill.appendChild(layer);
         }
-        word.appendChild(fill);
+        word.querySelector('.name-text').appendChild(fill);
       }
     }
 
