@@ -6,7 +6,7 @@
 
   const video = document.createElement('video');
   // Mobile decodes just one composited movie, with no WebGL texture or
-  // per-frame canvas rendering. Only capture a still on pinch or completion.
+  // per-frame canvas rendering. Keep the native layer visible through the last frame.
   const nativeMovie = matchMedia('(pointer: coarse), (max-width: 959px)').matches;
   const canvas = nativeMovie ? null : document.createElement('canvas');
   video.muted = true;
@@ -132,6 +132,36 @@
     ? 'assets/about/entrance-dark.mp4?v=5'
     : 'assets/about/entrance-light.mp4?v=5';
   let frozen, zooming = false, resumeTime = 0, restoreTimer;
+  let settled = false;
+
+  // Both native encodes run at 24 fps. Pause on the last presented frame,
+  // before the platform can tear down its playback layer at end of stream.
+  function settleNative() {
+    if (finished || settled || zooming) return;
+    settled = true;
+    pause();
+    if (!inView || document.hidden) retireNative();
+  }
+
+  function watchNativeEnd(now, metadata) {
+    callback = null;
+    if (!playing || settled) return;
+    const time = metadata?.mediaTime ?? video.currentTime;
+    if (time >= video.duration - 1 / 24 - .001) {
+      settleNative();
+      return;
+    }
+    callback = nativeFrames
+      ? video.requestVideoFrameCallback(watchNativeEnd)
+      : requestAnimationFrame(watchNativeEnd);
+  }
+
+  // Only replace the paused layer when it is offscreen or a pinch needs
+  // the decoder released. This never runs as part of visible playback.
+  function retireNative() {
+    const captured = video.readyState >= 2 && holdFrame(video.videoWidth, video.videoHeight);
+    finish(null, captured);
+  }
 
   function clearFreeze() {
     if (!frozen) return;
@@ -166,6 +196,7 @@
   // compositor before magnification, keeping one bounded frame in its place.
   function freezeForZoom() {
     if (finished || zooming) return;
+    if (settled) return retireNative();
     zooming = true;
     pause();
     if (!video.hasAttribute('src')) return;
@@ -200,7 +231,7 @@
     canvas?.remove();
   }
 
-  function finish(event) {
+  function finish(event, keepFrame = false) {
     if (finished) return;
     finished = true;
     clearTimeout(restoreTimer);
@@ -210,18 +241,15 @@
       document.removeEventListener('touchend', checkZoom);
       document.removeEventListener('touchcancel', checkZoom);
     }
-    clearFreeze();
+    if (!keepFrame) clearFreeze();
     trigger.disconnect();
     preload.disconnect();
     pause();
     reduced.removeEventListener('change', finish);
     document.removeEventListener('visibilitychange', onVisibility);
 
-    // The native movie includes its own background. Cover it with its exact
-    // last frame and give the browser a paint before unloading the decoder.
-    if (nativeMovie && event?.type === 'ended' && video.readyState >= 2 &&
-        holdFrame(video.videoWidth, video.videoHeight)) {
-      requestAnimationFrame(() => requestAnimationFrame(releaseVideo));
+    if (keepFrame) {
+      releaseVideo();
       return;
     }
     // Keep the last decoded frame on the canvas, even when the last
@@ -258,6 +286,10 @@
 
   async function onVisibility() {
     if (finished) return;
+    if (settled) {
+      if (!inView || document.hidden) retireNative();
+      return;
+    }
     if (!inView || document.hidden || zooming) {
       if (playing || delayTimer != null) pause();
       return;
@@ -288,6 +320,7 @@
       if (nativeMovie) {
         clearFreeze();
         scene.classList.add('is-playing');
+        watchNativeEnd();
         return;
       }
       draw ??= compositor();
@@ -321,7 +354,7 @@
     }
     scene.classList.add('is-waiting');
     video.addEventListener('error', finish, { once: true });
-    video.addEventListener('ended', finish, { once: true });
+    video.addEventListener('ended', nativeMovie ? settleNative : finish, { once: true });
     if (nativeMovie) {
       const root = document.documentElement;
       if (viewport) {
@@ -343,6 +376,7 @@
           showFallback();
           return;
         }
+        if (settled) return finish();
         if (zooming || !video.getAttribute('src') || video.getAttribute('src') === src) return;
         const time = video.currentTime;
         pause();
