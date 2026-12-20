@@ -2026,13 +2026,17 @@
     video.play().catch(function() {});
   }
 
+  const visibleCarouselSlides = new WeakSet();
+
   function playF1StackVideos(f1Card) {
     if (!f1Card) return;
     var stackVideos = f1Card.querySelectorAll('.card-stack-card video');
     if (stackVideos[0]) restartCarouselVideo(stackVideos[0]);
     if (stackVideos[1]) {
       window.setTimeout(function() {
-        restartCarouselVideo(stackVideos[1]);
+        if (visibleCarouselSlides.has(f1Card.closest('.carousel-slide'))) {
+          restartCarouselVideo(stackVideos[1]);
+        }
       }, 320);
     }
   }
@@ -2049,6 +2053,7 @@
 
   function pauseCarouselSlideMedia(slide) {
     if (!slide) return;
+    visibleCarouselSlides.delete(slide);
     slide.querySelectorAll('video').forEach(function(video) {
       if (!video.paused) video.pause();
     });
@@ -2056,13 +2061,14 @@
 
   function ensureCarouselSlideMediaPlaying(slide) {
     if (!slide) return;
+    visibleCarouselSlides.add(slide);
     loadCarouselSlideMedia(slide);
     resumeCarouselSlideMedia(slide);
   }
 
-  function loadCarouselSlideMedia(slide) {
+  function loadCarouselSlideMedia(slide, preloadOnly = false) {
     if (!slide) return;
-    slide.querySelectorAll('iframe[data-src]').forEach(function(iframe) {
+    if (!preloadOnly) slide.querySelectorAll('iframe[data-src]').forEach(function(iframe) {
       var url = iframe.getAttribute('data-src');
       if (!url || iframe.getAttribute('data-loaded') === 'true') return;
       iframe.addEventListener('load', function() {
@@ -2074,6 +2080,19 @@
     slide.querySelectorAll('video[data-src], video[src]').forEach(function(video) {
       var url = resolveCarouselVideoSrc(video);
       if (!url) return;
+      // Only the visibility observer starts playback. Keep the original
+      // poster policy when removing autoplay for offscreen buffering.
+      if (video.autoplay) {
+        video.setAttribute('data-poster-capture', 'skipped-autoplay');
+        video.autoplay = false;
+      }
+      if (preloadOnly) {
+        if (!video.hasAttribute('src')) {
+          video.preload = 'auto';
+          video.src = url;
+        }
+        return;
+      }
       prepareDesktopWalkthroughVideo(video);
       if (video.getAttribute('data-loaded') === 'true') {
         if (!videoSourceMatches(video, url)) {
@@ -2099,25 +2118,15 @@
       }, { once: true });
       if (!videoSourceMatches(video, url)) video.src = url;
       video.setAttribute('data-loaded', 'true');
-      function tryPlayVideo() {
-        if (!video.hasAttribute('src')) return;
-        video.play().then(function() {
-          markMediaPlaying(getMediaLoadingContainer(video));
-        }).catch(function() {
-          markMediaReady(getMediaLoadingContainer(video));
-        });
-      }
-      if (video.closest('.bento-card--f1-alexa .card-stack-card:nth-child(2)')) {
-        window.setTimeout(tryPlayVideo, 320);
-      } else {
-        tryPlayVideo();
-      }
+      // A preloaded first frame may have arrived before we bound loadeddata.
+      if (video.readyState >= 2) markVideoFramePlaying(video);
     });
+    if (preloadOnly) return;
     slide.querySelectorAll('.card-stack-card img, .phone-mockup img, .video-frame img').forEach(bindCarouselImageReadyState);
   }
 
   // Project rows retain native scrolling for touch and trackpads.
-  function initCardRow(section, viewport, slides, id) {
+  function initCardRow(section, viewport, slides, id, onSelection) {
     const heading = section.querySelector('.work-section-head h2');
     viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region');
@@ -2351,6 +2360,7 @@
         resetProgress();
         buttons[current].setAttribute('aria-current', 'false');
         current = nearest;
+        onSelection?.(current);
         buttons[current].setAttribute('aria-current', 'true');
       }
       schedule();
@@ -2497,35 +2507,65 @@
   function initCarousel(carousel) {
     const viewport = carousel.querySelector('.carousel-viewport');
     const slides = Array.from(viewport.querySelectorAll('.carousel-slide'));
-    initCardRow(carousel.parentElement, viewport, slides, carousel.id);
+    const videoSlides = slides.filter(slide => slide.querySelector('video'));
+    const mobile = matchMedia('(pointer: coarse), (max-width: 959px)');
+    let selected = 0;
+    let nearby = false;
+
+    function syncBuffer() {
+      const keep = new Set();
+      if (nearby) {
+        keep.add(slides[selected]);
+        // Use logical order so wrapping and flex reordering work identically.
+        for (const direction of [-1, 1]) {
+          for (let step = 1; step < slides.length; step++) {
+            const slide = slides[(selected + direction * step + slides.length) % slides.length];
+            if (!videoSlides.includes(slide)) continue;
+            keep.add(slide);
+            break;
+          }
+        }
+      }
+      for (const slide of videoSlides) {
+        if (visibleCarouselSlides.has(slide)) continue;
+        if (keep.has(slide)) {
+          loadCarouselSlideMedia(slide, true);
+        } else if (mobile.matches) {
+          slide.querySelectorAll('video[src]').forEach(video => {
+            video.pause();
+            if (!video.dataset.src) video.dataset.src = video.getAttribute('src');
+            video.removeAttribute('src');
+            video.removeAttribute('data-loaded');
+            video.closest('.video-frame')?.classList.remove('is-playing');
+            const container = getMediaLoadingContainer(video);
+            if (container) resetMediaLoadingState(container);
+            video.load();
+          });
+        }
+      }
+    }
+
+    initCardRow(carousel.parentElement, viewport, slides, carousel.id, index => {
+      selected = index;
+      syncBuffer();
+    });
     viewport.addEventListener('touchmove', function() { touchDidMove = true; }, { passive: true });
     initCarouselPointerHover(carousel, viewport);
 
-    const media = new IntersectionObserver(function(entries) {
-      entries.forEach(function(entry) {
+    // Warm the row from either scroll direction, independently of horizontal clipping.
+    new IntersectionObserver(entries => {
+      nearby = entries[entries.length - 1].isIntersecting;
+      syncBuffer();
+    }, { rootMargin: window.innerHeight + 'px 0px' }).observe(viewport);
+
+    const media = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
         if (entry.isIntersecting) ensureCarouselSlideMediaPlaying(entry.target);
         else pauseCarouselSlideMedia(entry.target);
       });
-    }, { scrollMargin: '0px 50%', threshold: 0.05 });
-    slides.forEach(function(slide) { media.observe(slide); });
-
-    // Pausing leaves decoded frames allocated on many phones. Reclaim them
-    // once the whole row is well off screen. The slide observer reloads them.
-    if (matchMedia('(pointer: coarse), (max-width: 959px)').matches) {
-      new IntersectionObserver(entries => {
-        if (entries[entries.length - 1].isIntersecting) return;
-        viewport.querySelectorAll('video[src]').forEach(video => {
-          video.pause();
-          if (!video.dataset.src) video.dataset.src = video.getAttribute('src');
-          video.removeAttribute('src');
-          video.removeAttribute('data-loaded');
-          video.closest('.video-frame')?.classList.remove('is-playing');
-          const container = getMediaLoadingContainer(video);
-          if (container) resetMediaLoadingState(container);
-          video.load();
-        });
-      }, { rootMargin: '200px 0px' }).observe(viewport);
-    }
+      syncBuffer();
+    });
+    slides.forEach(slide => media.observe(slide));
   }
 
   document.querySelectorAll('.carousel--work').forEach(initCarousel);
