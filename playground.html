@@ -16,10 +16,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=portfolio-v243">
+  <link rel="stylesheet" href="style.css?v=portfolio-v392">
   <link rel="stylesheet" href="playground.css?v=4">
 </head>
 <body class="playground-page">
+  <a class="skip-link" href="#playStage">Skip to main content</a>
 
   <header class="site-header site-header--sandbox">
     <nav class="section-rail is-visible" id="sectionRail" aria-label="Site navigation">
@@ -46,24 +47,25 @@
 
   <main
     class="play-stage"
-    id="playStage"
+    id="playStage" tabindex="-1"
     data-tile-w="0"
     data-tile-h="0"
-    aria-label="Interactive media sandbox. Drag to pan, scroll to zoom, click an item to view full size."
+    aria-label="Project gallery. Use the previous and next buttons to browse, then open the selected item."
   >
-    <div class="play-canvas" id="playCanvas"></div>
+    <div class="play-canvas" id="playCanvas" aria-hidden="true"></div>
+    <span class="sr-only" role="status" id="stageStatus"></span>
     <nav class="play-stage-nav" id="playStageNav" aria-label="Gallery index">
       <button type="button" class="play-stage-nav__arrow" id="playStagePrev" aria-label="Previous">←</button>
-      <button type="button" class="play-stage-nav__count" id="playStageCount">[001]</button>
+      <button type="button" class="play-stage-nav__count" id="playStageCount" aria-haspopup="dialog">[001]</button>
       <button type="button" class="play-stage-nav__arrow" id="playStageNext" aria-label="Next">→</button>
     </nav>
-    <p class="play-hint" id="playHint">Drag to explore · Scroll to zoom · Tap to open</p>
+    <p class="play-hint" aria-hidden="true" id="playHint">Drag to explore · Scroll to zoom · Tap to open</p>
   </main>
 
-  <div class="play-lightbox" id="playLightbox" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Media viewer">
+  <div class="play-lightbox" id="playLightbox" inert hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Media viewer">
     <button type="button" class="play-lightbox__backdrop" id="playLightboxBackdrop" aria-label="Close"></button>
     <div class="play-lightbox__inner">
-      <div class="play-lightbox__media" id="playLightboxMedia"></div>
+      <div class="play-lightbox__media" id="playLightboxMedia" aria-live="polite" aria-atomic="true"></div>
       <nav class="play-lightbox__nav" aria-label="Gallery navigation">
         <button type="button" class="play-lightbox__arrow" id="playPrev" aria-label="Previous">←</button>
         <span class="play-lightbox__count" id="playCount">[001]</span>
@@ -72,6 +74,7 @@
     </div>
   </div>
 
-  <script src="playground.js?v=5"></script>
+  <script src="playground.js?v=6"></script>
+  <script src="dialog-focus.js?v=1"></script>
 </body>
 </html>

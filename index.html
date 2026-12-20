@@ -63,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.simpleicons.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=portfolio-v389">
+  <link rel="stylesheet" href="style.css?v=portfolio-v392">
   <script>
     (function () {
       try {
@@ -131,6 +131,8 @@
   </noscript>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#work">Skip to selected work</a>
 
   <div class="scroll-progress" id="scrollProgress" aria-hidden="true">
     <div class="scroll-progress__bar" id="scrollProgressBar"></div>
@@ -182,9 +184,9 @@
       <div class="nav-backdrop" id="navBackdrop" hidden aria-hidden="true"></div>
     </aside>
 
-    <main class="main">
+    <main class="main" id="main-content" tabindex="-1">
 
-      <section class="intro-screen" id="top">
+      <section class="intro-screen" id="top" tabindex="-1">
         <div class="hero-sky" aria-hidden="true">
           <span class="shooting-star"></span>
           <span class="shooting-star"></span>
@@ -225,31 +227,26 @@
         </div>
         <div class="main-hero">
           <div class="main-hero-content">
-            <h1 class="hero-name">
+            <h1 class="hero-name" aria-label="Alex Nguyen">
               <span class="blurb-name-cursor"><span class="perch" aria-hidden="true"></span><span class="name-text">Alex</span></span>
               <span class="blurb-name-cursor"><span class="perch" aria-hidden="true"></span><span class="name-text">Nguyen</span></span>
             </h1>
             <div class="main-blurb">
               <p>10+ years of product design experience</p>
               <p class="blurb-positioning">Former PM with a bias for action,<br> pairing product strategy with hands-on craft</p>
-              <div class="blurb-roles">
-                <p>Currently
-                  <a href="#work" class="blurb-employer" aria-label="Meta selected work">
-                    <svg aria-hidden="true" viewBox="977.414 725 1550 1550" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M2080,1000c-123.3911,0-219.8478,92.936-307.164,210.9931C1652.8473,1058.2153,1552.5,1000,1432.4138,1000,1187.5862,1000,1000,1318.6207,1000,1655.8621,1000,1866.8965,1102.0956,2000,1273.1035,2000c123.0805,0,211.6-58.0259,368.9655-333.1034,0,0,65.5973-115.8413,110.7249-195.6386q23.72,38.2978,49.9647,82.5351l73.7931,124.1379C2020.2989,1918.4789,2100.39,2000,2245.5172,2000c166.5959,0,259.31-134.9233,259.31-350.3448C2504.8276,1296.5517,2313.0118,1000,2080,1000ZM1522.069,1592.4138c-127.5862,200-171.7242,244.8276-242.7587,244.8276-73.1034,0-116.5517-64.1784-116.5517-178.6207,0-244.8276,122.069-495.1724,267.5862-495.1724,78.8013,0,144.6539,45.51,245.5224,189.9131C1580.088,1500.2723,1522.069,1592.4138,1522.069,1592.4138Zm481.5283-25.178-88.23-147.1481q-35.8152-58.2482-68.8384-107.23c79.52-122.7353,145.1135-183.8919,223.1261-183.8919,162.0691,0,291.7243,238.6207,291.7243,531.7241,0,111.7242-36.5935,176.5518-112.4139,176.5518C2176.2949,1837.2414,2141.5787,1789.2474,2003.5973,1567.2358Z"/></svg>
-                    <span class="blurb-reveal" aria-hidden="true"><span>Meta</span></span>
-                  </a>
-                </p>
-                <p>Previously
-                  <a href="#work" class="blurb-employer" aria-label="Square selected work">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M4.01 0A4.01 4.01 0 000 4.01v15.98c0 2.21 1.8 4 4.01 4.01h15.98C22.2 24 24 22.2 24 19.99V4A4.01 4.01 0 0019.99 0H4zm1.62 4.36h12.74c.7 0 1.26.57 1.26 1.27v12.74c0 .7-.56 1.27-1.26 1.27H5.63c-.7 0-1.26-.57-1.26-1.27V5.63a1.27 1.27 0 011.26-1.27zm3.83 4.35a.73.73 0 00-.73.73v5.09c0 .4.32.72.72.72h5.1a.73.73 0 00.73-.72V9.44a.73.73 0 00-.73-.73h-5.1Z"/></svg>
-                    <span class="blurb-reveal" aria-hidden="true"><span>Square</span></span>
-                  </a>
-                  <a href="#work" class="blurb-employer" aria-label="Cash App selected work">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M23.59 3.475a5.1 5.1 0 00-3.05-3.05c-1.31-.42-2.5-.42-4.92-.42H8.36c-2.4 0-3.61 0-4.9.4a5.1 5.1 0 00-3.05 3.06C0 4.765 0 5.965 0 8.365v7.27c0 2.41 0 3.6.4 4.9a5.1 5.1 0 003.05 3.05c1.3.41 2.5.41 4.9.41h7.28c2.41 0 3.61 0 4.9-.4a5.1 5.1 0 003.06-3.06c.41-1.3.41-2.5.41-4.9v-7.25c0-2.41 0-3.61-.41-4.91zm-6.17 4.63l-.93.93a.5.5 0 01-.67.01 5 5 0 00-3.22-1.18c-.97 0-1.94.32-1.94 1.21 0 .9 1.04 1.2 2.24 1.65 2.1.7 3.84 1.58 3.84 3.64 0 2.24-1.74 3.78-4.58 3.95l-.26 1.2a.49.49 0 01-.48.39H9.63l-.09-.01a.5.5 0 01-.38-.59l.28-1.27a6.54 6.54 0 01-2.88-1.57v-.01a.48.48 0 010-.68l1-.97a.49.49 0 01.67 0c.91.86 2.13 1.34 3.39 1.32 1.3 0 2.17-.55 2.17-1.42 0-.87-.88-1.1-2.54-1.72-1.76-.63-3.43-1.52-3.43-3.6 0-2.42 2.01-3.6 4.39-3.71l.25-1.23a.48.48 0 01.48-.38h1.78l.1.01c.26.06.43.31.37.57l-.27 1.37c.9.3 1.75.77 2.48 1.39l.02.02c.19.2.19.5 0 .68z"/></svg>
-                    <span class="blurb-reveal" aria-hidden="true"><span>Cash App</span></span>
-                  </a>
-                </p>
-              </div>
+              <p class="blurb-roles">
+                Previously at
+                <a href="#work" class="blurb-employer" data-tip="See projects" aria-label="Meta selected work">
+                  <svg aria-hidden="true" viewBox="977.414 725 1550 1550" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M2080,1000c-123.3911,0-219.8478,92.936-307.164,210.9931C1652.8473,1058.2153,1552.5,1000,1432.4138,1000,1187.5862,1000,1000,1318.6207,1000,1655.8621,1000,1866.8965,1102.0956,2000,1273.1035,2000c123.0805,0,211.6-58.0259,368.9655-333.1034,0,0,65.5973-115.8413,110.7249-195.6386q23.72,38.2978,49.9647,82.5351l73.7931,124.1379C2020.2989,1918.4789,2100.39,2000,2245.5172,2000c166.5959,0,259.31-134.9233,259.31-350.3448C2504.8276,1296.5517,2313.0118,1000,2080,1000ZM1522.069,1592.4138c-127.5862,200-171.7242,244.8276-242.7587,244.8276-73.1034,0-116.5517-64.1784-116.5517-178.6207,0-244.8276,122.069-495.1724,267.5862-495.1724,78.8013,0,144.6539,45.51,245.5224,189.9131C1580.088,1500.2723,1522.069,1592.4138,1522.069,1592.4138Zm481.5283-25.178-88.23-147.1481q-35.8152-58.2482-68.8384-107.23c79.52-122.7353,145.1135-183.8919,223.1261-183.8919,162.0691,0,291.7243,238.6207,291.7243,531.7241,0,111.7242-36.5935,176.5518-112.4139,176.5518C2176.2949,1837.2414,2141.5787,1789.2474,2003.5973,1567.2358Z"/></svg>
+                  Meta
+                </a>
+                and
+                <a href="#work" class="blurb-employer" data-tip="See projects" aria-label="Block selected work (Cash App and Square)">
+                  <span class="blurb-brand" data-tip="Cash App"><svg aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M23.59 3.475a5.1 5.1 0 00-3.05-3.05c-1.31-.42-2.5-.42-4.92-.42H8.36c-2.4 0-3.61 0-4.9.4a5.1 5.1 0 00-3.05 3.06C0 4.765 0 5.965 0 8.365v7.27c0 2.41 0 3.6.4 4.9a5.1 5.1 0 003.05 3.05c1.3.41 2.5.41 4.9.41h7.28c2.41 0 3.61 0 4.9-.4a5.1 5.1 0 003.06-3.06c.41-1.3.41-2.5.41-4.9v-7.25c0-2.41 0-3.61-.41-4.91zm-6.17 4.63l-.93.93a.5.5 0 01-.67.01 5 5 0 00-3.22-1.18c-.97 0-1.94.32-1.94 1.21 0 .9 1.04 1.2 2.24 1.65 2.1.7 3.84 1.58 3.84 3.64 0 2.24-1.74 3.78-4.58 3.95l-.26 1.2a.49.49 0 01-.48.39H9.63l-.09-.01a.5.5 0 01-.38-.59l.28-1.27a6.54 6.54 0 01-2.88-1.57v-.01a.48.48 0 010-.68l1-.97a.49.49 0 01.67 0c.91.86 2.13 1.34 3.39 1.32 1.3 0 2.17-.55 2.17-1.42 0-.87-.88-1.1-2.54-1.72-1.76-.63-3.43-1.52-3.43-3.6 0-2.42 2.01-3.6 4.39-3.71l.25-1.23a.48.48 0 01.48-.38h1.78l.1.01c.26.06.43.31.37.57l-.27 1.37c.9.3 1.75.77 2.48 1.39l.02.02c.19.2.19.5 0 .68z"/></svg></span>
+                  <span class="blurb-brand" data-tip="Square"><svg aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="currentColor" d="M4.01 0A4.01 4.01 0 000 4.01v15.98c0 2.21 1.8 4 4.01 4.01h15.98C22.2 24 24 22.2 24 19.99V4A4.01 4.01 0 0019.99 0H4zm1.62 4.36h12.74c.7 0 1.26.57 1.26 1.27v12.74c0 .7-.56 1.27-1.26 1.27H5.63c-.7 0-1.26-.57-1.26-1.27V5.63a1.27 1.27 0 011.26-1.27zm3.83 4.35a.73.73 0 00-.73.73v5.09c0 .4.32.72.72.72h5.1a.73.73 0 00.73-.72V9.44a.73.73 0 00-.73-.73h-5.1Z"/></svg></span>
+                  Block
+                </a>
+              </p>
               <div class="main-blurb-availability">
                 <span>I'm open to work</span>
                 <a href="mailto:alexnguyen431@gmail.com" class="email-button hero-email-button">Email me<svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 11L11 1M11 1H3M11 1V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
@@ -261,8 +258,9 @@
 
       <div class="work-section">
         <div class="work-section-head" id="workCarouselControls">
-          <h2 class="section-title section-title--work fade-in" id="work">Selected work</h2>
+          <h2 class="section-title section-title--work fade-in" id="work" tabindex="-1">Selected work</h2>
         </div>
+        <span class="sr-only" id="carouselKeys">Use the left and right arrow keys to browse projects, or Tab to reach each project. Press Enter to open it.</span>
         <div class="carousel carousel--work" id="workCarousel">
         <div class="carousel-viewport">
           <div class="carousel-track">
@@ -272,15 +270,15 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">Meta Commerce:<br>Shops Cart</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for Meta Commerce, Shops Cart">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--phones">
                   <div class="phone-mockup phone-mockup--video">
-                    <video data-src="assets/meta-add-to-cart-walkthrough.mov" data-src-mobile="assets/mobile/meta-add-to-cart-walkthrough.mp4" data-poster="assets/meta-1.png?v=2" poster="assets/meta-1.png?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Meta Shops - Add to cart walkthrough"></video>
+                    <video data-src="assets/meta-add-to-cart-walkthrough.mov" data-src-mobile="assets/mobile/meta-add-to-cart-walkthrough.mp4" data-poster="assets/meta-1.png?v=2" poster="assets/meta-1.png?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Adding a product to the cart in Meta Shops."></video>
                   </div>
-                  <div class="phone-mockup"><img src="assets/meta-2.png?v=4" alt="Meta Shops - Cart" /></div>
+                  <div class="phone-mockup"><img src="assets/meta-2.png?v=4" alt="A $28 shampoo in the Meta Shops cart with options to change the quantity, save for later or upgrade to a set." /></div>
                   <div class="phone-mockup phone-mockup--video phone-mockup--screen-inset">
-                    <video data-src="assets/meta-cart-signals-walkthrough.mov" data-src-mobile="assets/mobile/meta-cart-signals-walkthrough.mp4" data-poster="assets/meta-3.png?v=2" poster="assets/meta-3.png?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Meta Shops - Cart signals walkthrough"></video>
+                    <video data-src="assets/meta-cart-signals-walkthrough.mov" data-src-mobile="assets/mobile/meta-cart-signals-walkthrough.mp4" data-poster="assets/meta-3.png?v=2" poster="assets/meta-3.png?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Meta Shops showing discounts and stock information in the cart."></video>
                   </div>
                 </div>
                 <div class="bento-card-body">
@@ -300,21 +298,21 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">Square Online:<br>Checkout</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for Square Online, Checkout">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--phones bento-card-visual--scroll-x">
                   <div class="phones-scroll-track">
                     <div class="phones-scroll-row square-phone-row">
                       <div class="phone-mockup phone-mockup--video">
-                        <video data-src="assets/square-oofe-cart-walkthrough.mov" data-src-mobile="assets/mobile/square-oofe-cart-walkthrough.mp4" data-poster="assets/square-1.png" poster="assets/square-1.png" muted loop playsinline autoplay preload="metadata" aria-label="Square Online - OOFE Cart walkthrough"></video>
+                        <video data-src="assets/square-oofe-cart-walkthrough.mov" data-src-mobile="assets/mobile/square-oofe-cart-walkthrough.mp4" data-poster="assets/square-1.png" poster="assets/square-1.png" muted loop playsinline autoplay preload="metadata" aria-label="Reviewing an online order in the Square shopping cart."></video>
                       </div>
                       <div class="phone-mockup phone-mockup--video">
-                        <video data-src="assets/square-checkout-login-walkthrough.mov?v=2" data-src-mobile="assets/mobile/square-checkout-login-walkthrough.mp4" data-poster="assets/square-2.png" poster="assets/square-2.png" muted loop playsinline autoplay preload="metadata" aria-label="Square Online - Checkout login walkthrough"></video>
+                        <video data-src="assets/square-checkout-login-walkthrough.mov?v=2" data-src-mobile="assets/mobile/square-checkout-login-walkthrough.mp4" data-poster="assets/square-2.png" poster="assets/square-2.png" muted loop playsinline autoplay preload="metadata" aria-label="Signing in during Square Online checkout."></video>
                       </div>
-                      <div class="phone-mockup"><img src="assets/square-3.png" alt="Square Online - Order tracking" /></div>
+                      <div class="phone-mockup"><img src="assets/square-3.png" alt="Square confirms pickup at 1 PM with an order progress tracker, directions and a way to call the store." /></div>
                     </div>
                     <div class="phone-mockup phone-mockup--video phone-mockup--desktop-walkthrough">
-                      <video data-src="assets/square-oofe-checkout-retail-walkthrough.mov?v=2" data-src-mobile="assets/mobile/square-oofe-checkout-retail-walkthrough.mp4?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Square Online - OOFE Checkout retail walkthrough"></video>
+                      <video data-src="assets/square-oofe-checkout-retail-walkthrough.mov?v=2" data-src-mobile="assets/mobile/square-oofe-checkout-retail-walkthrough.mp4?v=2" muted loop playsinline autoplay preload="metadata" aria-label="Completing checkout for a retail order with Square Online."></video>
                     </div>
                   </div>
                 </div>
@@ -335,14 +333,14 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">Cash App:<br>Online Ordering Profiles</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for Cash App, Online Ordering Profiles">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--phones bento-card-visual--scroll-x">
                   <div class="phones-scroll-track">
                     <div class="phones-scroll-row cash-phone-row">
-                      <div class="phone-mockup"><img src="assets/cash-1.png?v=3" alt="Cash App - Cart" /></div>
-                      <div class="phone-mockup"><img src="assets/cash-2.png?v=3" alt="Cash App - Review and pay" /></div>
-                      <div class="phone-mockup"><img src="assets/cash-3.png?v=3" alt="Cash App - Order placed" /></div>
+                      <div class="phone-mockup"><img src="assets/cash-1.png?v=3" alt="Two customised bagels and an orange juice in the Cash App cart, with quantity controls and a checkout button." /></div>
+                      <div class="phone-mockup"><img src="assets/cash-2.png?v=3" alt="Cash App checkout with a delivery map, contact details and payment by Cash App Pay." /></div>
+                      <div class="phone-mockup"><img src="assets/cash-3.png?v=3" alt="Order confirmation showing the delivery route, estimated arrival and order summary." /></div>
                     </div>
                     <div class="phone-mockup phone-mockup--video phone-mockup--desktop-walkthrough">
                       <video data-src="assets/cash-profiles-cart-walkthrough.mov" data-src-mobile="assets/mobile/cash-profiles-cart-walkthrough.mp4" data-poster="assets/cash-1.png?v=3" poster="assets/cash-1.png?v=3" muted loop playsinline autoplay preload="metadata" aria-label="Cash App - Profiles cart walkthrough"></video>
@@ -368,11 +366,11 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">Ogilvy:<br>Experience Design</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for Ogilvy, Experience Design">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--video">
                   <div class="video-frame video-frame--cw">
-                    <video src="assets/ogilvy-ibm-wimbledon-web.mp4" poster="assets/ogilvy-ibm-wimbledon-poster.jpg" width="1280" height="686" muted loop playsinline preload="metadata" aria-label="Ogilvy - IBM Wimbledon"></video>
+                    <video src="assets/ogilvy-ibm-wimbledon-web.mp4" poster="assets/ogilvy-ibm-wimbledon-poster.jpg" width="1280" height="686" muted loop playsinline preload="metadata" aria-label="IBM’s digital experience for Wimbledon, designed at Ogilvy."></video>
                   </div>
                 </div>
                 <div class="bento-card-body">
@@ -387,12 +385,12 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">Meta Commerce:<br>Complete the Look</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for Meta Commerce, Complete the Look">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--phones">
-                  <div class="phone-mockup"><img src="assets/meta-shop-1.png?v=4" alt="Meta Commerce - Complete the Look outfit carousel" loading="lazy" /></div>
-                  <div class="phone-mockup"><img src="assets/meta-shop-2.png?v=2" alt="Meta Commerce - Complete the Look interactive product tags" loading="lazy" /></div>
-                  <div class="phone-mockup"><img src="assets/meta-shop-3.png?v=5" alt="Meta Commerce - Complete the Look outdoorvoices shop" loading="lazy" /></div>
+                  <div class="phone-mockup"><img src="assets/meta-shop-1.png?v=4" alt="Outdoor Voices outfit with a row of matching items to shop beneath the photo." loading="lazy" /></div>
+                  <div class="phone-mockup"><img src="assets/meta-shop-2.png?v=2" alt="Product tags on an outfit show the prices of earrings, a jacket and trousers." loading="lazy" /></div>
+                  <div class="phone-mockup"><img src="assets/meta-shop-3.png?v=5" alt="Complete the Look pairs a green jacket with suggested outfits and related products." loading="lazy" /></div>
                 </div>
                 <div class="bento-card-body">
                   <p class="bento-card-desc">I led the design of a scalable recommendation system that helped buyers discover and bundle complementary products on Meta Shops, exceeding goal by 70% and increasing AOV by 10%.</p>
@@ -410,7 +408,7 @@
 
                 <div class="bento-card-header">
                   <h3 class="bento-card-title">F1:<br>Alexa, Take Me Trackside</h3>
-                  <span class="work-read">Read case study</span>
+                  <button type="button" class="work-read" aria-haspopup="dialog" aria-label="Read case study for F1, Alexa Take Me Trackside">Read case study</button>
                 </div>
                 <div class="bento-card-visual bento-card-visual--stack">
                   <div class="card-stack card-stack--row card-stack--interactive" role="button" tabindex="0" aria-label="View F1 Alexa project assets">
@@ -421,7 +419,7 @@
                       <video data-src="assets/f1-alexa-testing-2.mp4?v=2" muted loop playsinline preload="metadata" aria-label="F1 Alexa user testing - session two"></video>
                     </figure>
                     <figure class="card-stack-card card-stack-card--flow">
-                      <img src="assets/case-studies/trackside-flow.png" alt="F1 Alexa Trackside voice experience flow" loading="lazy" />
+                      <img src="assets/case-studies/trackside-flow.png" alt="Voiceflow diagram mapping the conversation for the F1 Alexa skill." loading="lazy" />
                     </figure>
                   </div>
                 </div>
@@ -438,7 +436,7 @@
 
       <div class="work-section work-section--side">
           <div class="work-section-head" id="sideProjectsCarouselControls">
-            <h2 class="section-title section-title--work fade-in" id="side-projects">Side projects</h2>
+            <h2 class="section-title section-title--work fade-in" id="side-projects" tabindex="-1">Side projects</h2>
           </div>
           <div class="carousel carousel--work fade-in" id="sideProjectsCarousel">
             <div class="carousel-viewport">
@@ -473,7 +471,7 @@
                     </div>
                     <div class="bento-card-visual bento-card-visual--video">
                       <div class="video-frame side-project-video-trigger">
-                        <video data-src="assets/scoutboard-preview.mp4?v=276" poster="assets/scoutboard-preview.jpg?v=276" data-sheet-src="assets/case-studies/scoutboard.mp4?v=276" data-sheet-poster="assets/case-studies/scoutboard.jpg?v=276" data-silent muted loop playsinline autoplay preload="metadata" aria-label="Scoutboard"></video>
+                        <video data-src="assets/scoutboard-preview.mp4?v=276" poster="assets/scoutboard-preview.jpg?v=276" data-sheet-src="assets/case-studies/scoutboard.mp4?v=276" data-sheet-poster="assets/case-studies/scoutboard.jpg?v=276" data-silent muted loop playsinline autoplay preload="metadata" aria-label="Scoutboard job tracker with applications organised by hiring stage."></video>
                       </div>
                     </div>
                     <div class="bento-card-body">
@@ -494,7 +492,7 @@
                     </div>
                     <div class="bento-card-visual bento-card-visual--video">
                       <div class="video-frame side-project-video-trigger">
-                        <video data-src="assets/corporate-translate-preview.mp4?v=276" poster="assets/corporate-translate-preview.jpg?v=276" data-sheet-src="assets/case-studies/corporate-translate.mp4?v=276" data-sheet-poster="assets/case-studies/corporate-translate.jpg?v=276" data-silent muted loop playsinline autoplay preload="metadata" aria-label="Corporate Translate"></video>
+                        <video data-src="assets/corporate-translate-preview.mp4?v=276" poster="assets/corporate-translate-preview.jpg?v=276" data-sheet-src="assets/case-studies/corporate-translate.mp4?v=276" data-sheet-poster="assets/case-studies/corporate-translate.jpg?v=276" data-silent muted loop playsinline autoplay preload="metadata" aria-label="Corporate Translate turns workplace jargon into plain English."></video>
                       </div>
                     </div>
                     <div class="bento-card-body">
@@ -515,7 +513,7 @@
                     </div>
                     <div class="bento-card-visual bento-card-visual--video">
                       <div class="video-frame side-project-video-trigger">
-                        <video data-src="assets/collective-memory-preview.mp4?v=266" poster="assets/collective-memory-preview.jpg?v=266" data-sheet-src="assets/case-studies/collective-memory.mp4?v=266" data-sheet-poster="assets/case-studies/collective-memory.jpg?v=266" data-silent muted loop playsinline autoplay preload="metadata" aria-label="WhatsApp Collective Memory"></video>
+                        <video data-src="assets/collective-memory-preview.mp4?v=266" poster="assets/collective-memory-preview.jpg?v=266" data-sheet-src="assets/case-studies/collective-memory.mp4?v=266" data-sheet-poster="assets/case-studies/collective-memory.jpg?v=266" data-silent muted loop playsinline autoplay preload="metadata" aria-label="WhatsApp Collective Memory uses shared preferences to suggest plans in a group chat."></video>
                       </div>
                     </div>
                     <div class="bento-card-body">
@@ -553,7 +551,7 @@
 
       <section class="about" aria-labelledby="about">
         <div class="about-heading">
-          <h2 class="section-title" id="about">About me</h2>
+          <h2 class="section-title" id="about" tabindex="-1">About me</h2>
           <div class="about-toggle" role="radiogroup" aria-label="Bio length" hidden>
             <label>
               <input type="radio" name="bio-length" value="full" aria-controls="aboutFull" autocomplete="off" checked>
@@ -599,7 +597,7 @@
             <li>I’m open to Senior and Staff design roles in Vancouver or remotely on Pacific Time.</li>
           </ul>
         </div>
-        <div class="about-figure" role="img" aria-label="Alex sitting on a grey chair.">
+        <div class="about-figure" role="img" aria-label="Alex Nguyen walks in from the right, sits on a grey chair and smiles at the camera.">
           <div class="about-room" aria-hidden="true">
             <img class="about-chair" src="assets/about/entrance-start.webp?v=13" width="1440" height="1056" loading="lazy" alt="">
             <div class="about-seat"></div>
@@ -610,9 +608,12 @@
 
       <section class="work-section reviews" aria-labelledby="reviews">
         <div class="work-section-head">
-          <h2 class="section-title" id="reviews">What others have said</h2>
+          <h2 class="section-title" id="reviews" tabindex="-1">What others have said</h2>
         </div>
-        <div class="review-track" id="review-list" role="region" aria-roledescription="carousel" aria-labelledby="reviews">
+        <span id="reviewKeys" class="sr-only">Use the left and right arrow keys to change recommendations. Open a recommendation to read the full text.</span>
+        <button class="review-step" type="button" data-step="-1" aria-controls="review-list">Previous recommendation</button>
+        <button class="review-step" type="button" data-step="1" aria-controls="review-list">Next recommendation</button>
+        <div class="review-track" id="review-list" aria-describedby="reviewKeys" role="region" aria-roledescription="carousel" aria-labelledby="reviews">
           <article class="review-card review-blue review-compact">
             <div class="review-surface">
               <button type="button" class="review-open" aria-haspopup="dialog" aria-label="Read recommendation from Shuang Wu">
@@ -803,7 +804,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
             </div>
           </article>
         </div>
-        <dialog class="review-dialog" aria-labelledby="review-author">
+        <dialog class="review-dialog" aria-label="Recommendation">
           <button type="button" class="review-close" aria-label="Close recommendation" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </dialog>
       </section>
@@ -1133,7 +1134,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
         </div>
       </div>
 
-      <footer class="site-footer">
+      <footer class="site-footer" role="contentinfo">
         <div class="footer-content">
           <div>
             <a class="footer-bio" href="#top" aria-label="Alex Nguyen is a Product Designer in Vancouver, Canada. Back to top">Alex Nguyen is a Product Designer in Vancouver, Canada</a>
@@ -1153,7 +1154,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
     </main>
   </div>
 
-  <nav class="fab fab-nav fab-nav--on-dark fab-hidden" id="fabNav" aria-label="Site navigation" aria-hidden="true">
+  <nav class="fab fab-nav fab-nav--on-dark fab-hidden" id="fabNav" inert aria-label="Site navigation" aria-hidden="true">
     <div class="fab-nav__track" id="fabNavTrack">
       <span class="fab-nav__indicator" id="fabNavIndicator" hidden aria-hidden="true"></span>
       <a href="#work" class="fab-nav__link" data-section="work">
@@ -1202,7 +1203,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
         </svg>
       </button>
     </div>
-    <div class="house-plan" id="housePlan" role="group" aria-label="House plan" inert>
+    <div class="house-plan" id="housePlan" role="group" aria-label="House plan. Choose a room to visit a section of the portfolio." inert>
       <img src="assets/house-plan.webp?v=8" width="1500" height="1140" alt="" draggable="false" decoding="async" fetchpriority="low">
       <div class="house-tv" aria-hidden="true">
         <video class="tv-picture" src="assets/house-match.mp4?v=2" poster="assets/house-match.jpg?v=2" muted playsinline loop preload="none"></video>
@@ -1351,10 +1352,10 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
 
   <!-- Phone call overlay -->
   <div class="call-overlay" id="callOverlay" hidden>
-    <div class="call-dialog" id="callDialog">
+    <div class="call-dialog" id="callDialog" role="dialog" aria-modal="true" aria-label="Simulated call from Alex Nguyen">
       <div class="call-screen call-screen--incoming" id="callScreenIncoming">
         <div class="call-pill">
-          <img src="assets/profile-cursor.png" alt="Alex Nguyen" class="call-avatar" />
+          <img src="assets/profile-cursor.png" alt="" class="call-avatar" />
           <div class="call-info">
             <span class="call-label">Incoming call</span>
             <span class="call-name">Alex Nguyen</span>
@@ -1366,7 +1367,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
         </div>
         <p class="call-note">Don't worry, it's not a real phone call. Just a fun easter egg 😊 Go ahead take the call!</p>
       </div>
-      <div class="call-screen call-screen--message" id="callScreenMessage" hidden>
+      <div class="call-screen call-screen--message" role="status" id="callScreenMessage" hidden>
         <div class="call-message-card">
           <p class="call-message-text">Hey there! I see you're enjoying my portfolio. I'm currently open to opportunities so please feel free to reach out to me at <a href="mailto:alexnguyen431@gmail.com" class="call-message-email">alexnguyen431@gmail.com</a></p>
         </div>
@@ -1378,7 +1379,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
   <div class="asset-lightbox" id="assetLightbox" hidden aria-hidden="true">
     <div class="asset-lightbox-panel" role="dialog" aria-modal="true" aria-label="Project assets">
       <button type="button" class="project-sheet-handle" aria-label="Close project" title="Drag down or click to close"></button>
-      <button type="button" class="asset-lightbox-close" id="assetLightboxClose" aria-label="Close gallery">
+      <button type="button" class="asset-lightbox-close" id="assetLightboxClose" aria-label="Close project">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <div class="project-sheet-body">
@@ -1387,7 +1388,7 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
         </div>
         <nav class="study-index" aria-label="Case study sections" hidden><div></div></nav>
         <header class="project-sheet-heading" id="study-overview">
-          <h2 id="projectSheetTitle"></h2>
+          <h2 id="projectSheetTitle" aria-live="polite" aria-atomic="true"></h2>
           <span class="project-sheet-badge" id="projectSheetBadge"></span>
         </header>
         <div class="project-sheet-summary" hidden>
@@ -1771,8 +1772,9 @@ I highly recommend Alex as both a colleague and person. His work ethics are seco
     </div>
   </template>
 
-  <script src="script.js?v=portfolio-v369"></script>
-  <script src="about-room.js?v=28" defer></script>
+  <script src="script.js?v=portfolio-v371"></script>
+  <script src="about-room.js?v=29" defer></script>
   <script src="house-resident.js?v=15" defer></script>
+  <script src="dialog-focus.js?v=1"></script>
 </body>
 </html>

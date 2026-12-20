@@ -122,6 +122,7 @@
 
   let draw, callback, timeout, themeObserver, finished = false;
   let inView = false, playing = false, attempt = 0;
+  let delayTimer, delayStart, remainingDelay = 1000;
   const nativeFrames = typeof video.requestVideoFrameCallback === 'function';
 
   function showFallback() {
@@ -156,6 +157,11 @@
   }
 
   function pause() {
+    if (delayTimer != null) {
+      clearTimeout(delayTimer);
+      remainingDelay = Math.max(0, remainingDelay - (performance.now() - delayStart));
+      delayTimer = null;
+    }
     playing = false;
     attempt++;
     clearTimeout(timeout);
@@ -170,10 +176,20 @@
   async function onVisibility() {
     if (finished) return;
     if (!inView || document.hidden) {
-      if (playing) pause();
+      if (playing || delayTimer != null) pause();
       return;
     }
-    if (playing) return;
+    if (playing || delayTimer != null) return;
+    // Count only visible time, once. Resuming the walk has no extra delay.
+    if (remainingDelay > 0) {
+      delayStart = performance.now();
+      delayTimer = setTimeout(() => {
+        delayTimer = null;
+        remainingDelay = 0;
+        return onVisibility();
+      }, remainingDelay);
+      return;
+    }
     playing = true;
     // A fast scroll can interrupt play() before the first frame resolves.
     const current = ++attempt;

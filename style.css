@@ -641,86 +641,89 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 }
 
 .blurb-roles {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  gap: .85em;
-  margin-block: .75em;
-}
-
-.blurb-roles p {
   display: flex;
   align-items: center;
-  gap: .3em;
+  justify-content: center;
+  gap: .28em;
+  margin-block: .75em;
+  white-space: nowrap;
 }
 
 .blurb-employer {
-  display: grid;
-  grid-template-columns: 1.05em 0fr;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  padding: 0 .45em;
-  height: 2.1em;
-  border: 0;
-  border-radius: .45em;
-  background: var(--bg-tag);
-  color: var(--text-primary);
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-  cursor: pointer;
+  gap: .12em;
+  color: inherit;
 }
 
 .blurb-employer svg {
-  width: 100%;
-  height: auto;
+  width: .9em;
+  height: .9em;
+}
+
+.blurb-brand {
+  position: relative;
+  display: flex;
 }
 
 .blurb-employer:hover { opacity: 1; }
+
+/* All three logos share the same tooltip baseline as the employer text. */
+.blurb-brand {
+  height: 1.2em;
+  align-items: center;
+}
+
+.blurb-roles [data-tip]::before,
+.blurb-roles [data-tip]::after {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+
+.blurb-roles [data-tip]::before {
+  content: "";
+  bottom: calc(100% + 5px);
+  border-inline: 6px solid transparent;
+  border-top: 6px solid var(--text-primary);
+}
+
+.blurb-roles [data-tip]::after {
+  content: attr(data-tip);
+  bottom: calc(100% + 10px);
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  border-radius: 999px;
+  padding: 7px 11px;
+  font: 400 13px/1.25 var(--font-body);
+  letter-spacing: -.015em;
+  white-space: nowrap;
+}
+
+.blurb-employer:focus-visible::before,
+.blurb-employer:focus-visible::after { opacity: 1; }
+
+@media (hover: hover) {
+  .blurb-roles [data-tip]:hover::before,
+  .blurb-roles [data-tip]:hover::after { opacity: 1; }
+  .blurb-employer:has(.blurb-brand:hover)::before,
+  .blurb-employer:has(.blurb-brand:hover)::after { opacity: 0; }
+}
 
 .blurb-employer:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
-.blurb-reveal {
-  overflow: hidden;
-  white-space: nowrap;
-  opacity: 0;
-}
-
-.blurb-reveal > span {
-  display: block;
-  padding-left: .35em;
-}
-
-.blurb-employer:is(:hover, :focus-visible) { grid-template-columns: 1.05em 1fr; }
-.blurb-employer:is(:hover, :focus-visible) .blurb-reveal { opacity: 1; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .blurb-employer { transition: grid-template-columns 260ms cubic-bezier(.22,.8,.28,1); }
-  .blurb-reveal { transition: opacity 140ms ease; }
-  .blurb-employer:is(:hover, :focus-visible) .blurb-reveal { transition-delay: 60ms; }
-}
-
-/* Leave the tap targets in place when a name needs the width of the row. */
 @media (max-width: 520px) {
-  .blurb-roles {
-    gap: .65em;
-    margin: .75em -.5rem 1.8em;
+  .main-blurb .blurb-roles {
+    font-size: min(1em, 5vw);
+    margin-inline: -.5rem;
   }
-  .blurb-employer {
-    display: flex;
-    align-items: center;
-    width: 2.1em;
-    padding: 0 .5em;
-  }
-  .blurb-reveal {
-    position: absolute;
-    inset: calc(100% + .18em) 0 auto;
-    text-align: center;
-    pointer-events: none;
-  }
-  .blurb-reveal > span { padding: 0; }
 }
 
 .main-blurb-availability {
@@ -9338,4 +9341,35 @@ html.is-asset-lightbox-open {
 }
 @container side-sheet (max-width: 38rem) {
   .phone-strip-onboarding { grid-auto-columns: min(14rem, 65%); }
+}
+
+/* Keyboard shortcuts stay outside the page flow. */
+.skip-link, .sr-only, .review-step {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link:focus, .review-step:focus-visible {
+  position: fixed;
+  inset: 1rem auto auto 1rem;
+  z-index: 100000;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  padding: .7rem 1rem;
+  color: var(--bg-primary);
+  background: var(--text-primary);
+  border-radius: .5rem;
+  outline: 2px solid var(--text-primary);
+  outline-offset: 3px;
+}
+#workCarousel button.work-read { appearance: none; cursor: pointer; }
+#workCarousel .work-read:focus-visible, .fab-nav__link:focus-visible,
+.main-blurb .hero-email-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }

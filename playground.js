@@ -4,23 +4,23 @@
   var PLAYGROUND_ITEMS = [
     { src: 'assets/meta-1.png', type: 'image', aspect: 3 / 4, alt: 'Meta Shops — product detail' },
     { src: 'assets/meta-add-to-cart-walkthrough.mov', type: 'video', poster: 'assets/meta-1.png', aspect: 3 / 4, alt: 'Meta Shops — add to cart walkthrough' },
-    { src: 'assets/meta-2.png', type: 'image', aspect: 3 / 4, alt: 'Meta Shops — cart' },
-    { src: 'assets/meta-cart-signals-walkthrough.mov', type: 'video', poster: 'assets/meta-3.png', aspect: 3 / 4, alt: 'Meta Shops — cart signals walkthrough' },
+    { src: 'assets/meta-2.png', type: 'image', aspect: 3 / 4, alt: 'A $28 shampoo in the Meta Shops cart with options to change the quantity, save for later or upgrade to a set.' },
+    { src: 'assets/meta-cart-signals-walkthrough.mov', type: 'video', poster: 'assets/meta-3.png', aspect: 3 / 4, alt: 'A $28 shampoo in the Meta Shops cart with options to change the quantity, save for later or upgrade to a set. signals walkthrough' },
     { src: 'assets/meta-3.png', type: 'image', aspect: 3 / 4, alt: 'Meta Shops — checkout' },
-    { src: 'assets/meta-shop-1.png?v=4', type: 'image', aspect: 3 / 4, alt: 'Complete the Look — outfit carousel' },
-    { src: 'assets/meta-shop-2.png', type: 'image', aspect: 3 / 4, alt: 'Complete the Look — product tags' },
-    { src: 'assets/meta-shop-3.png?v=5', type: 'image', aspect: 3 / 4, alt: 'Complete the Look — outdoorvoices shop' },
+    { src: 'assets/meta-shop-1.png?v=4', type: 'image', aspect: 3 / 4, alt: 'Outdoor Voices outfit with a row of matching items to shop beneath the photo.' },
+    { src: 'assets/meta-shop-2.png', type: 'image', aspect: 3 / 4, alt: 'Product tags on an outfit show the prices of earrings, a jacket and trousers.' },
+    { src: 'assets/meta-shop-3.png?v=5', type: 'image', aspect: 3 / 4, alt: 'Complete the Look pairs a green jacket with suggested outfits and related products.' },
     { src: 'assets/square-1.png', type: 'image', aspect: 3 / 4, alt: 'Square Online — cart' },
-    { src: 'assets/square-oofe-cart-walkthrough.mov', type: 'video', poster: 'assets/square-1.png', aspect: 3 / 4, alt: 'Square Online — OOFE cart walkthrough' },
+    { src: 'assets/square-oofe-cart-walkthrough.mov', type: 'video', poster: 'assets/square-1.png', aspect: 3 / 4, alt: 'Editing a shopping cart before checking out with Square Online' },
     { src: 'assets/square-2.png', type: 'image', aspect: 3 / 4, alt: 'Square Online — checkout login' },
     { src: 'assets/square-checkout-login-walkthrough.mov', type: 'video', poster: 'assets/square-2.png', aspect: 3 / 4, alt: 'Square Online — checkout login walkthrough' },
-    { src: 'assets/square-3.png', type: 'image', aspect: 3 / 4, alt: 'Square Online — order tracking' },
-    { src: 'assets/square-oofe-checkout-retail-walkthrough.mov', type: 'video', poster: 'assets/square-1.png', aspect: 3 / 4, alt: 'Square Online — OOFE checkout retail walkthrough' },
-    { src: 'assets/cash-1.png', type: 'image', aspect: 3 / 4, alt: 'Cash App — cart' },
+    { src: 'assets/square-3.png', type: 'image', aspect: 3 / 4, alt: 'Square confirms pickup at 1 PM with an order progress tracker, directions and a way to call the store.' },
+    { src: 'assets/square-oofe-checkout-retail-walkthrough.mov', type: 'video', poster: 'assets/square-1.png', aspect: 3 / 4, alt: 'Completing a retail order with Square Online' },
+    { src: 'assets/cash-1.png', type: 'image', aspect: 3 / 4, alt: 'Two customised bagels and an orange juice in the Cash App cart, with quantity controls and a checkout button.' },
     { src: 'assets/cash-profiles-cart-walkthrough.mov', type: 'video', poster: 'assets/cash-1.png', aspect: 3 / 4, alt: 'Cash App — profiles cart walkthrough' },
-    { src: 'assets/cash-2.png', type: 'image', aspect: 3 / 4, alt: 'Cash App — review and pay' },
+    { src: 'assets/cash-2.png', type: 'image', aspect: 3 / 4, alt: 'Cash App checkout with a delivery map, contact details and payment by Cash App Pay.' },
     { src: 'assets/cash-profiles-checkout-walkthrough.mov', type: 'video', poster: 'assets/cash-2.png', aspect: 3 / 4, alt: 'Cash App — profiles checkout walkthrough' },
-    { src: 'assets/cash-3.png', type: 'image', aspect: 3 / 4, alt: 'Cash App — order placed' },
+    { src: 'assets/cash-3.png', type: 'image', aspect: 3 / 4, alt: 'Order confirmation showing the delivery route, estimated arrival and order summary.' },
     { src: 'assets/ogilvy-ibm-wimbledon.mp4', type: 'video', aspect: 16 / 9, alt: 'Ogilvy — IBM Wimbledon' },
     { src: 'assets/f1-alexa-testing-1.mp4', type: 'video', poster: 'assets/f1-alexa-voiceflow.png', aspect: 16 / 9, alt: 'F1 Alexa — user testing session one' },
     { src: 'assets/f1-alexa-testing-2.mp4', type: 'video', poster: 'assets/f1-alexa-voiceflow.png', aspect: 16 / 9, alt: 'F1 Alexa — user testing session two' },
@@ -60,6 +60,7 @@
   var systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
   function setTheme(dark) {
     root.dataset.theme = dark ? 'dark' : 'light';
+    themeToggle?.setAttribute('aria-pressed', String(dark));
     if (sandboxHeader) sandboxHeader.classList.toggle('site-header--on-dark', dark);
   }
 
@@ -379,7 +380,10 @@
   function updateCounts() {
     var label = padIndex(lightboxIndex);
     if (playCount) playCount.textContent = label;
-    if (stageCount) stageCount.textContent = label;
+    const description = (lightboxIndex + 1) + ' of ' + PLAYGROUND_ITEMS.length + ', ' + PLAYGROUND_ITEMS[lightboxIndex].alt;
+    stageCount.textContent = label;
+    stageCount.setAttribute('aria-label', 'Open ' + description);
+    if (!lightboxOpen) document.getElementById('stageStatus').textContent = description;
   }
 
   function renderLightboxMedia(index) {
@@ -413,6 +417,9 @@
     lightbox.setAttribute('aria-hidden', 'false');
     stage.classList.add('is-lightbox-open');
     lightboxOpen = true;
+    lightbox.inert = false;
+    lightboxBackdrop.focus({preventScroll:true});
+    document.querySelectorAll('.skip-link, .site-header, #playStage').forEach(el => { el.inert = true; });
   }
 
   function closeLightbox() {
@@ -422,6 +429,9 @@
       video.removeAttribute('src');
       video.load();
     }
+    document.querySelectorAll('.skip-link, .site-header, #playStage').forEach(el => { el.inert = false; });
+    stageCount.focus({preventScroll:true});
+    lightbox.inert = true;
     lightbox.classList.remove('is-open');
     lightbox.setAttribute('aria-hidden', 'true');
     stage.classList.remove('is-lightbox-open');
@@ -461,9 +471,10 @@
   lightboxBackdrop.addEventListener('click', closeLightbox);
 
   document.addEventListener('keydown', function (e) {
+    if (lightboxOpen && e.key === 'Escape') return closeLightbox();
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('video')) return;
     if (e.key === 'ArrowLeft') stepLightbox(-1);
     if (e.key === 'ArrowRight') stepLightbox(1);
-    if (lightboxOpen && e.key === 'Escape') closeLightbox();
   });
 
   var dragging = false;
