@@ -128,6 +128,64 @@
   let delayTimer, delayStart, remainingDelay = 1000;
   const nativeFrames = typeof video.requestVideoFrameCallback === 'function';
 
+  const viewport = nativeMovie && window.visualViewport;
+  const movieURL = () => document.documentElement.dataset.theme === 'dark'
+    ? 'assets/about/entrance-dark.mp4?v=1'
+    : 'assets/about/entrance-light.mp4?v=1';
+  let frozen, zooming = false, resumeTime = 0, restoreTimer;
+
+  function clearFreeze() {
+    if (!frozen) return;
+    frozen.remove();
+    frozen.width = frozen.height = 0;
+    frozen = null;
+  }
+
+  // Pinch zoom is browser-native. Take the playing video out of the
+  // compositor before magnification, keeping one bounded frame in its place.
+  function freezeForZoom() {
+    if (finished || zooming) return;
+    zooming = true;
+    pause();
+    if (!video.hasAttribute('src')) return;
+    resumeTime = video.currentTime;
+    if (!frozen && video.readyState >= 2 && scene.classList.contains('is-playing')) {
+      frozen = document.createElement('canvas');
+      frozen.className = 'about-freeze';
+      frozen.width = 1056;
+      frozen.height = 704;
+      try {
+        const ctx = frozen.getContext('2d', { alpha: false, willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, frozen.width, frozen.height);
+        scene.append(frozen);
+      } catch {
+        // Use the extracted still if the browser cannot copy a video frame.
+        return finish();
+      }
+    }
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+  }
+
+  function checkZoom() {
+    clearTimeout(restoreTimer);
+    if (viewport.scale > 1.01) return freezeForZoom();
+    if (!zooming) return;
+    restoreTimer = setTimeout(() => {
+      if (finished || viewport.scale > 1.01) return;
+      zooming = false;
+      onVisibility();
+    }, 200);
+  }
+
+  function onPinch(event) {
+    if (event.touches.length > 1 && inView) {
+      clearTimeout(restoreTimer);
+      freezeForZoom();
+    }
+  }
+
   function showFallback() {
     themeObserver?.disconnect();
     scene.classList.remove('is-waiting', 'is-playing', 'feet-planted');
@@ -137,6 +195,14 @@
   function finish(event) {
     if (finished) return;
     finished = true;
+    clearTimeout(restoreTimer);
+    if (viewport) {
+      viewport.removeEventListener('resize', checkZoom);
+      document.removeEventListener('touchstart', onPinch);
+      document.removeEventListener('touchend', checkZoom);
+      document.removeEventListener('touchcancel', checkZoom);
+    }
+    clearFreeze();
     trigger.disconnect();
     preload.disconnect();
     pause();
@@ -180,7 +246,7 @@
 
   async function onVisibility() {
     if (finished) return;
-    if (!inView || document.hidden) {
+    if (!inView || document.hidden || zooming) {
       if (playing || delayTimer != null) pause();
       return;
     }
@@ -195,6 +261,11 @@
       }, remainingDelay);
       return;
     }
+    if (viewport && !video.hasAttribute('src')) {
+      scene.append(video);
+      video.src = movieURL();
+      video.currentTime = resumeTime;
+    }
     playing = true;
     // A fast scroll can interrupt play() before the first frame resolves.
     const current = ++attempt;
@@ -203,6 +274,7 @@
       await video.play();
       if (current !== attempt) return;
       if (nativeMovie) {
+        clearFreeze();
         scene.classList.add('is-playing');
         return;
       }
@@ -240,13 +312,17 @@
     video.addEventListener('ended', finish, { once: true });
     if (nativeMovie) {
       const root = document.documentElement;
-      const movieURL = () => root.dataset.theme === 'dark'
-        ? 'assets/about/entrance-dark.mp4?v=1'
-        : 'assets/about/entrance-light.mp4?v=1';
-      video.src = movieURL();
+      if (viewport) {
+        viewport.addEventListener('resize', checkZoom, { passive: true });
+        document.addEventListener('touchstart', onPinch, { passive: true });
+        document.addEventListener('touchend', checkZoom, { passive: true });
+        document.addEventListener('touchcancel', checkZoom, { passive: true });
+      }
+      if (viewport && viewport.scale > 1.01) checkZoom();
+      else video.src = movieURL();
       themeObserver = new MutationObserver(() => {
         const src = movieURL();
-        if (finished || video.getAttribute('src') === src) return;
+        if (finished || zooming || !video.getAttribute('src') || video.getAttribute('src') === src) return;
         const time = video.currentTime;
         pause();
         scene.classList.remove('is-playing');

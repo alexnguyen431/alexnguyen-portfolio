@@ -2100,6 +2100,7 @@
       if (!videoSourceMatches(video, url)) video.src = url;
       video.setAttribute('data-loaded', 'true');
       function tryPlayVideo() {
+        if (!video.hasAttribute('src')) return;
         video.play().then(function() {
           markMediaPlaying(getMediaLoadingContainer(video));
         }).catch(function() {
@@ -2507,6 +2508,24 @@
       });
     }, { scrollMargin: '0px 50%', threshold: 0.05 });
     slides.forEach(function(slide) { media.observe(slide); });
+
+    // Pausing leaves decoded frames allocated on many phones. Reclaim them
+    // once the whole row is well off screen. The slide observer reloads them.
+    if (matchMedia('(pointer: coarse), (max-width: 959px)').matches) {
+      new IntersectionObserver(entries => {
+        if (entries[entries.length - 1].isIntersecting) return;
+        viewport.querySelectorAll('video[src]').forEach(video => {
+          video.pause();
+          if (!video.dataset.src) video.dataset.src = video.getAttribute('src');
+          video.removeAttribute('src');
+          video.removeAttribute('data-loaded');
+          video.closest('.video-frame')?.classList.remove('is-playing');
+          const container = getMediaLoadingContainer(video);
+          if (container) resetMediaLoadingState(container);
+          video.load();
+        });
+      }, { rootMargin: '200px 0px' }).observe(viewport);
+    }
   }
 
   document.querySelectorAll('.carousel--work').forEach(initCarousel);

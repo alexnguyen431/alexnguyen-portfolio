@@ -2607,7 +2607,8 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
 }
 /* The mobile movies include an extra 144px of sky to the left of the
    original crop. Match the chair centre and scale of the transparent still. */
-.about-room video.about-native {
+.about-room video.about-native,
+.about-room canvas.about-freeze {
   left: calc(58.2% - 100% * 464 / 1053.36);
   top: 0;
   bottom: auto;
@@ -2615,6 +2616,24 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   height: calc(100% * 1056 / 1053.36);
 }
 .about-room.is-playing video.about-native { opacity: 1; }
+.about-room canvas.about-freeze { opacity: 1; z-index: 1; }
+
+/* Reserve the full 125%-wide square below the copy. Its opaque video
+   background must never paint upward into the final paragraph. */
+@media (max-width: 959px) {
+  .about-figure { aspect-ratio: 4 / 5; }
+  .about-room {
+    left: -22.75%;
+    translate: none;
+    top: 0;
+    bottom: auto;
+  }
+}
+@media (pointer: coarse) and (min-width: 960px) {
+  /* The native movie has a padded left edge on landscape tablets. */
+  .about-content { z-index: 1; }
+}
+
 
 .about-room:not(.is-waiting) .about-chair,
 .about-room.is-waiting .about-portrait,
@@ -3069,6 +3088,10 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   .study-overview + .study-impact > div::after,
   .review-in-view .review-surface::before,
   .review-in-view .review-surface::after { animation-play-state: running; }
+  @media (pointer: coarse) {
+    .review-card:not(.review-in-view) > .review-surface::before,
+    .review-card:not(.review-in-view) > .review-surface::after { content: none; }
+  }
   .reviews:has(.review-dialog[open]) .review-card:not(.is-expanded) .review-surface::before,
   .reviews:has(.review-dialog[open]) .review-card:not(.is-expanded) .review-surface::after { animation-play-state: paused; }
 }
