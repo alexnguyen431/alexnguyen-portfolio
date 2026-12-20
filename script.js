@@ -392,8 +392,6 @@
     }, prepDuration);
   }
 
-  const enableNameCycles = false;
-
   // Width and three alternate outlines, in units of 1/100 cap height.
   // Each column is a mixed setting. Curves overshoot the caps slightly.
   const nameGlyphs = {
@@ -431,15 +429,11 @@
       'M0 0H20L42 42 64 0H83L50 59V100H33V59Z']
   };
 
-  function initNameCycles(words, playIntro) {
+  function initNameCycles(words) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const svgNS = 'http://www.w3.org/2000/svg';
     const seen = new Set();
     const hold = 250;
-    const passes = 3;
-    const duration = 2560;
-    const fadeOut = 300;
-
     words.forEach((word, side) => {
       const original = word.querySelector('.name-text');
       const text = original.textContent.toUpperCase();
@@ -447,7 +441,6 @@
       layer.className = 'name-alternates';
       layer.setAttribute('aria-hidden', 'true');
 
-      // One outline for both the ordinary ink and the existing hover artwork.
       // Use the same cap grid on every screen, including the curved overshoots.
       const svg = document.createElementNS(svgNS, 'svg');
       svg.setAttribute('aria-hidden', 'true');
@@ -475,56 +468,40 @@
         return { path, forms, start, delay: (side ? text.length - 1 - i : i) * 24 };
       });
       layer.style.clipPath = 'url(#' + clip.id + ')';
-      const palette = original.querySelector('.name-fill');
-      if (palette) layer.appendChild(palette.cloneNode(true));
       word.appendChild(layer);
 
-      // Each word owns its replay. Leaving a hover fades out its current
-      // shapes without cutting short the automatic opening sequence.
-      let frame, started, playingIntro;
-      let hovered = matchMedia('(hover: hover)').matches && word.matches(':hover');
+      let frame, started;
       function stop() {
         cancelAnimationFrame(frame);
         word.classList.remove('is-cycling');
-        playingIntro = false;
       }
       function tick() {
+        if (reduced.matches || document.hidden) return stop();
         const elapsed = performance.now() - started;
-        if (elapsed >= duration - fadeOut) playingIntro = false;
-        if ((!playingIntro && !hovered) || reduced.matches || document.hidden) {
-          stop();
-          return;
-        }
         for (const letter of letters) {
-          // Carry the opening rhythm straight into the hover loop.
-          const step = Math.max(0, Math.floor((elapsed - letter.delay) / hold));
-          const beat = hovered ? step : Math.min(passes * letter.forms.length - 1, step);
+          const beat = Math.max(0, Math.floor((elapsed - letter.delay) / hold));
           if (beat === letter.beat) continue;
           letter.beat = beat;
           letter.path.setAttribute('d', letter.forms[(letter.start + beat) % letter.forms.length]);
         }
         frame = requestAnimationFrame(tick);
       }
-      function play(intro) {
+      function play() {
         if (word.classList.contains('is-cycling') || reduced.matches || document.hidden) return;
-        layer.style.top = word.querySelector('.perch').offsetTop + 'px';
+        // Normalized glyphs span -2 to 102. Align y=100 with the text baseline.
+        const perch = word.querySelector('.perch').getBoundingClientRect();
+        layer.style.top = (perch.top - word.getBoundingClientRect().top - .02 * perch.height) + 'px';
         started = performance.now();
-        playingIntro = intro;
         word.classList.add('is-cycling');
         tick();
       }
       word.addEventListener('pointerenter', event => {
         if (event.pointerType === 'touch') return;
-        hovered = true;
-        play(false);
+        play();
       });
-      function endHover() {
-        hovered = false;
-        if (!playingIntro) stop();
-      }
-      word.addEventListener('pointerleave', endHover);
-      word.addEventListener('pointercancel', endHover);
-      if (playIntro || hovered) play(playIntro);
+      word.addEventListener('pointerleave', stop);
+      word.addEventListener('pointercancel', stop);
+      if (matchMedia('(hover: hover)').matches && word.matches(':hover')) play();
     });
   }
 
@@ -539,7 +516,6 @@
     }
 
     const words = Array.from(name.children);
-    const splitting = root.classList.contains('hero-pending');
     const joined = words.map(word => word.getBoundingClientRect());
     root.classList.remove('hero-pending');
     const split = words.map(word => word.getBoundingClientRect());
@@ -554,14 +530,8 @@
       });
     });
 
-    // Only the two word motions gate the lettering. Copy and page reveal
-    // keep their original timings even if the split is cancelled.
-    if (enableNameCycles) {
-      Promise.all(animations.map(a => a.finished)).then(
-        () => initNameCycles(words, splitting),
-        () => initNameCycles(words, false)
-      );
-    }
+    // Enable hover after the split without cycling on page load.
+    Promise.allSettled(animations.map(a => a.finished)).then(() => initNameCycles(words));
     name.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: 450, easing: 'ease-out'
     });
@@ -3926,83 +3896,6 @@
       if (e.target === callOverlay) hideCallOverlay();
     });
   }
-
-  (function initBlurbNameCursor() {
-    if (!window.matchMedia('(hover: hover)').matches) return;
-
-    var follower = document.getElementById('blurbNameCursorFollower');
-    if (!follower) return;
-    // Keep it mounted so the portrait can transition in and out.
-    follower.hidden = false;
-
-    var active = false;
-    var rafId = null;
-    var x = 0;
-    var y = 0;
-    var targetSelector = '.blurb-name-cursor';
-
-    // Reuse the card artwork. Keep the original letters and bird perches
-    // in the layout while the decorative layers crossfade above them.
-    if (CSS.supports('background-clip', 'text') || CSS.supports('-webkit-background-clip', 'text')) {
-      for (const word of document.querySelectorAll(targetSelector)) {
-        const fill = document.createElement('span');
-        fill.className = 'name-fill';
-        fill.setAttribute('aria-hidden', 'true');
-        for (const palette of ['blue', 'peach', 'lilac', 'gold']) {
-          const layer = document.createElement('span');
-          layer.className = 'review-' + palette;
-          layer.dataset.word = word.textContent;
-          fill.appendChild(layer);
-        }
-        word.querySelector('.name-text').appendChild(fill);
-      }
-    }
-
-    function isTarget(node) {
-      return !!(node && node.closest && node.closest(targetSelector));
-    }
-
-    function setPosition(clientX, clientY) {
-      x = clientX;
-      y = clientY;
-      if (rafId) return;
-      rafId = requestAnimationFrame(function() {
-        follower.style.translate = 'calc(' + x + 'px - 50%) calc(' + y + 'px - 50%)';
-        rafId = null;
-      });
-    }
-
-    function show(clientX, clientY) {
-      if (active) return;
-      active = true;
-      setPosition(clientX, clientY);
-      follower.classList.add('is-visible');
-    }
-
-    function hide() {
-      if (!active) return;
-      active = false;
-      follower.classList.remove('is-visible');
-    }
-    window.addEventListener('blur', hide);
-
-    document.addEventListener('mouseover', function(e) {
-      if (!isTarget(e.target)) return;
-      show(e.clientX, e.clientY);
-    });
-
-    document.addEventListener('mouseout', function(e) {
-      if (!isTarget(e.target)) return;
-      var related = e.relatedTarget;
-      if (isTarget(related)) return;
-      hide();
-    });
-
-    document.addEventListener('mousemove', function(e) {
-      if (!active) return;
-      setPosition(e.clientX, e.clientY);
-    });
-  })();
 
   (function initHoverRainEffects() {
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;

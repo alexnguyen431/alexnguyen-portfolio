@@ -1,154 +1,233 @@
-// A photographic flipbook. Each exposure has its own pose and foot contacts.
-// The room is a separate, stationary layer so the prints never jump.
+// Play the walk-in once. The extracted last frame covers reduced motion and playback failures.
 (() => {
   const scene = document.querySelector('.about-room');
-  if (!scene) return;
-
-  const canvas = scene.querySelector('canvas');
-  const ctx = canvas?.getContext('2d');
-  if (!ctx || !window.IntersectionObserver) return;
-
-  ctx.imageSmoothingQuality = 'high';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const [room, portrait] = scene.querySelectorAll('img');
-  // Each row gives the time, rug position, sheet, crop edges, hip centre,
-  // floor, scale, sole contacts [x,y,r], and optional neighbouring
-  // hand or shoe to exclude [left,top,width,height] in sheet pixels.
-  const stride = [
-    [  0, 1490, 0,    0,  533,  266, 843, 1.19, [[102,841,25], [429,843,38]], [510,350,30,160]],
-    [125, 1330, 0,  525,  934,  703, 846, 1.20, [[631,845,72]], [520,740,28,100]],
-    [250, 1260, 0,  947, 1278, 1124, 847, 1.20, [[1075,846,72]]],
-    [375, 1070, 0, 1281, 1774, 1552, 848, 1.19, [[1405,839,26], [1673,847,49]]],
-    [500,  933, 1,  534,  895,  706, 847, 1.20, [[634,846,73]]],
-    [625,  822, 1,  897, 1309, 1120, 848, 1.20, [[1152,847,72]], [1280,720,35,130]]
-  ];
-  const poses = [
-    ...stride,
-    [ 770, 772, 2,    0,  562,  301,  985, 1.01, [[136,982,48], [420,984,38]]],
-    [ 910, 741, 2,  570,  960,  763, 1000, 1.00, [[678,986,57], [820,998,43]]],
-    [1040, 730, 2, 1024, 1536, 1266, 1000, 1.00, [[1154,998,40], [1381,998,40]]],
-    [1230, 730, 3,    0,  497,  266, 1016,  .94, [[122,1014,43], [419,1014,43]]],
-    [1350, 730, 3,  518, 1033,  779, 1016,  .93, [[625,1014,44], [935,1014,44]]],
-    [1460, 730, 3, 1039, 1536, 1286, 1016,  .92, [[1124,1014,44], [1450,1014,44]]]
-  ];
+  if (!scene || reduced.matches || !window.IntersectionObserver) return;
 
-  function entrance() {
-    const box = scene.getBoundingClientRect();
-    if (!box.width) return [];
-    const edge = (document.documentElement.clientWidth - box.left) * 1254 / box.width;
-    const extra = Math.max(0, Math.ceil((edge - 1170) / 800));
-    const path = [];
-    for (let n = extra; n > 0; n--) {
-      for (const [at, x, ...frame] of stride) {
-        path.push([at - 750 * n, x + 800 * n, ...frame]);
-      }
-    }
-    path.push(...poses);
-    // Start just beyond the viewport, including the forward hand on the
-    // passing step. Crop edges include a small transparent safety margin.
-    const startX = ([, , , left, , hip, , scale]) => edge + 8 + (hip - left) * scale;
-    const first = path.findIndex(frame => frame[1] < startX(frame) - 8);
-    const [at, x, ...frame] = path[first];
-    const start = startX(path[first]);
-    const duration = Math.max(55, Math.round((start - x) * .46));
-    return [[at - duration, start, ...frame], ...path.slice(first)];
+  const video = document.createElement('video');
+  const canvas = document.createElement('canvas');
+  video.muted = true;
+  video.playsInline = true;
+  video.disablePictureInPicture = true;
+  video.preload = 'auto';
+
+  function ease(time, start, end) {
+    const t = Math.min(1, Math.max(0, (time - start) / (end - start)));
+    return t * t * (3 - 2 * t);
   }
 
-  // Cut directly from the bowed pose to the sharp, front-facing portrait.
-  const seatedAt = 1570;
-  let arrival, sheets, ready = false, inView = false, played = false, timer;
-
-  const offset = x => `translateX(${(x - 730) / 1254 * 100}%)`;
-
-  function draw([, x, sheet, left, right, hip, ground, scale, contacts, exclude]) {
-    const width = right - left;
-    const height = ground + 2;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Move the whole canvas through the gutter. Its own edge never crops a foot.
-    canvas.style.transform = offset(x);
-    for (const [toe, sole, radius] of contacts) {
-      ctx.save();
-      ctx.translate(730 + (toe - hip) * scale, 1187 + (sole - ground) * scale);
-      ctx.scale(radius * scale * 1.28, 11);
-      const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-      shadow.addColorStop(0, 'rgba(55,28,10,.64)');
-      shadow.addColorStop(.54, 'rgba(55,28,10,.33)');
-      shadow.addColorStop(1, 'rgba(55,28,10,0)');
-      ctx.fillStyle = shadow;
-      ctx.fillRect(-1, -1, 2, 2);
-      ctx.restore();
-    }
-    ctx.drawImage(sheets[sheet], left, 0, width, height,
-      730 + (left - hip) * scale, 1187 - ground * scale, width * scale, height * scale);
-    if (exclude) {
-      const [sx, sy, w, h] = exclude;
-      ctx.clearRect(730 + (sx - hip) * scale, 1187 + (sy - ground) * scale, w * scale, h * scale);
-    }
-  }
-
-  function sit() {
-    clearTimeout(timer);
-    arrival?.cancel();
-    canvas.style.transform = '';
-    scene.classList.remove('is-entering');
-  }
-
-  function play() {
-    if (played || !inView || !ready || reduced.matches || document.hidden) return;
-    played = true;
-    const frames = entrance();
-    if (!frames.length) return sit();
-    const start = performance.now() - frames[0][0];
-    arrival = canvas.animate?.([
-      { transform: offset(frames[0][1]) },
-      { transform: offset(frames[1][1]) }
-    ], { duration: frames[1][0] - frames[0][0], easing: 'ease-out' });
-    function advance() {
-      const time = performance.now() - start;
-      if (time >= seatedAt) return sit();
-      const next = frames.findIndex(([at]) => at > time);
-      draw(frames[next < 0 ? frames.length - 1 : next - 1]);
-      timer = setTimeout(advance, Math.ceil((next < 0 ? seatedAt : frames[next][0]) - time));
-    }
-    advance();
-  }
-
-  async function prepare() {
-    if (sheets || reduced.matches) return;
-    sheets = ['stride', 'pass', 'pivot', 'lower'].map(name => {
-      const img = new Image();
-      img.src = 'assets/about/' + name + '.webp?v=1';
-      return img;
+  // The left half of the silent MP4 holds premultiplied colour and the right
+  // half holds opacity. This keeps the shoes and shadows on either theme.
+  function compositor() {
+    const gl = canvas.getContext('webgl', {
+      alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true,
+      antialias: false, depth: false
     });
-    scene.classList.add('is-entering');
-    try {
-      await Promise.all([room, portrait, ...sheets].map(img => img.decode()));
-      ready = true;
-      play();
-    } catch {
-      // Keep the seated photograph if the motion assets cannot load.
-      sit();
+    if (!gl) return;
+    const program = gl.createProgram();
+    function shader(type, source) {
+      const part = gl.createShader(type);
+      gl.shaderSource(part, source);
+      gl.compileShader(part);
+      gl.attachShader(program, part);
+      gl.deleteShader(part);
     }
+    shader(gl.VERTEX_SHADER, `
+      attribute vec2 position;
+      varying vec2 uv;
+      void main() {
+        gl_Position = vec4(position, 0., 1.);
+        uv = (position * vec2(1., -1.) + 1.) * .5;
+      }
+    `);
+    shader(gl.FRAGMENT_SHADER, `
+      precision highp float;
+      uniform sampler2D film;
+      uniform vec2 gutter;
+      uniform float crown;
+      uniform bool night;
+      varying vec2 uv;
+
+      float coverage(vec2 point) {
+        float a = texture2D(film, point + vec2(.5, 0.)).g;
+        return clamp((a - .016) / .968, 0., 1.);
+      }
+
+      void main() {
+        float x = uv.x * (1. + gutter.x);
+        if (x > .4) {
+          x -= gutter.y;
+          if (x <= .4 || x >= 1.) { gl_FragColor = vec4(0.); return; }
+        }
+        vec2 point = vec2(x * .5, uv.y);
+        vec3 rgb = texture2D(film, point).rgb;
+        float a = coverage(point);
+        if (night && a > .01) {
+          // Lift the existing highlights in the hair, independently of the
+          // outline. Keep the jacket, face and chair out of the light.
+          float level = rgb.g / a;
+          float hair = 1. - smoothstep(.018, .097, uv.y - crown);
+          float highlight = smoothstep(.035, .215, level)
+                          * (1. - smoothstep(.235, .43, level));
+          rgb += a * hair * highlight * vec3(.061, .068, .084);
+        }
+        gl_FragColor = vec4(min(rgb, vec3(a)), a);
+      }
+    `);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    // On wide displays, move the first step out to the viewport edge while
+    // the chair stays fixed. The gap closes before Alex reaches the chair.
+    const gutter = gl.getUniformLocation(program, 'gutter');
+    const night = gl.getUniformLocation(program, 'night');
+    const crown = gl.getUniformLocation(program, 'crown');
+    const box = canvas.getBoundingClientRect();
+    const extra = Math.max(0, (document.documentElement.clientWidth - box.right) / box.width);
+    canvas.style.width = box.width * (1 + extra) / scene.getBoundingClientRect().width * 100 + '%';
+    canvas.width = Math.min(4096, Math.round(video.videoWidth / 2 * (1 + extra)));
+    canvas.height = video.videoHeight;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    // The texture keeps the final frame after we release the video decoder.
+    // Re-light that frame on a theme change without replaying the walk.
+    const root = document.documentElement;
+    function relight() {
+      gl.uniform1i(night, root.dataset.theme === 'dark' ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    themeObserver = new MutationObserver(relight);
+    themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return time => {
+      if (time >= 3.1) scene.classList.add('feet-planted');
+      // Follow the height of the head as Alex lowers into the chair,
+      // leans back and settles. All positions are fractions of frame height.
+      gl.uniform1f(crown, .078 + .31 * ease(time, 2.94, 4.1)
+        - .07 * ease(time, 4.1, 4.8) + .022 * ease(time, 5.1, 6.2));
+      const remaining = Math.max(0, 1 - time / 1.4);
+      gl.uniform2f(gutter, extra, extra * remaining * remaining);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+      relight();
+    };
+  }
+
+  let draw, callback, timeout, themeObserver, finished = false;
+  let inView = false, playing = false, attempt = 0;
+  const nativeFrames = typeof video.requestVideoFrameCallback === 'function';
+
+  function showFallback() {
+    themeObserver?.disconnect();
+    scene.classList.remove('is-waiting', 'is-playing', 'feet-planted');
+    canvas.remove();
+  }
+
+  function finish(event) {
+    if (finished) return;
+    finished = true;
+    trigger.disconnect();
+    preload.disconnect();
+    pause();
+    // Keep the last decoded frame on the canvas, even when the last
+    // video callback was skipped. Releasing the decoder won't clear it.
+    if (event?.type === 'ended' && draw && video.readyState >= 2) {
+      try {
+        draw(video.duration);
+        scene.classList.add('is-playing');
+      } catch {
+        showFallback();
+      }
+    } else {
+      showFallback();
+    }
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+    reduced.removeEventListener('change', finish);
+    document.removeEventListener('visibilitychange', onVisibility);
+  }
+
+  function pause() {
+    playing = false;
+    attempt++;
+    clearTimeout(timeout);
+    video.pause();
+    if (callback != null) {
+      if (nativeFrames) video.cancelVideoFrameCallback(callback);
+      else cancelAnimationFrame(callback);
+      callback = null;
+    }
+  }
+
+  async function onVisibility() {
+    if (finished) return;
+    if (!inView || document.hidden) {
+      if (playing) pause();
+      return;
+    }
+    if (playing) return;
+    playing = true;
+    // A fast scroll can interrupt play() before the first frame resolves.
+    const current = ++attempt;
+    timeout = setTimeout(finish, 10000);
+    try {
+      await video.play();
+      if (current !== attempt) return;
+      draw ??= compositor();
+      if (!draw) return finish();
+      paint();
+    } catch {
+      if (current === attempt) finish();
+    }
+  }
+
+  function paint(now, metadata) {
+    if (!playing) return;
+    if (video.readyState >= 2) {
+      try {
+        draw(metadata?.mediaTime ?? video.currentTime);
+      } catch {
+        return finish();
+      }
+      scene.classList.add('is-playing');
+    }
+    callback = nativeFrames ? video.requestVideoFrameCallback(paint) : requestAnimationFrame(paint);
   }
 
   const preload = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
+    if (!entry.isIntersecting || finished) return;
     preload.disconnect();
-    prepare();
+    scene.append(canvas, video);
+    scene.classList.add('is-waiting');
+    video.addEventListener('error', finish, { once: true });
+    video.addEventListener('ended', finish, { once: true });
+    canvas.addEventListener('webglcontextlost', () => finished ? showFallback() : finish(), { once: true });
+    video.src = 'assets/about/entrance.mp4?v=13';
+    trigger.observe(scene.querySelector('.about-seat'));
   }, { rootMargin: '700px 0px' });
-  preload.observe(scene);
 
-  // Trigger on the sofa, so the walk is visible even on short screens.
-  new IntersectionObserver(([entry]) => {
-    inView = entry.intersectionRatio >= .8;
-    if (inView) play();
-    else if (played && !entry.isIntersecting) sit();
-  }, { threshold: [0, .8] }).observe(scene.querySelector('.about-seat'));
-  reduced.addEventListener('change', () => {
-    if (reduced.matches) { played = true; sit(); }
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && played) sit();
-    else play();
-  });
+  const trigger = new IntersectionObserver(entries => {
+    const entry = entries[entries.length - 1];
+    if (finished) return;
+    // Start when the seat is visible, then track the entire walk-in.
+    if (entry.target !== scene) {
+      if (!entry.isIntersecting || entry.intersectionRatio < .65) return;
+      trigger.unobserve(entry.target);
+      trigger.observe(scene);
+    }
+    inView = entry.isIntersecting;
+    return onVisibility();
+  }, { threshold: [0, .65] });
+
+  reduced.addEventListener('change', finish);
+  document.addEventListener('visibilitychange', onVisibility);
+  preload.observe(scene);
 })();

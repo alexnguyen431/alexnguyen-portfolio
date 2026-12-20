@@ -588,9 +588,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   position: absolute;
   /* The normalized outline follows the original word's width at every size. */
   inset-inline: 0;
-  font-size: .65em;
-  height: 1.04em;
-  margin-top: .018em;
+  height: .728em; /* 0.7em caps plus 2% overshoot at each edge */
   background: currentColor;
   opacity: 0;
   pointer-events: none;
@@ -607,55 +605,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   .is-cycling > .name-alternates { opacity: 1; }
 }
 
-.name-fill {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0;
-}
-
-.blurb-name-cursor:hover .name-fill { opacity: 1; }
-
-.name-fill > span::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--review-background);
-}
-
-.name-text .name-fill > span::before {
-  content: attr(data-word);
-  /* Leave room beyond the line box for Sfizia’s serifs and descenders. */
-  inset: -.2em -.08em;
-  padding: .2em .08em;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-[data-theme="light"] .name-fill { filter: saturate(1.5) brightness(.76); }
-[data-theme="dark"] .name-fill { filter: saturate(1.2) brightness(1.15); }
-.name-fill > span:not(:first-child)::before { opacity: 0; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .name-fill { transition: opacity 220ms ease; }
-  .name-fill > span:not(:first-child)::before {
-    animation: name-palette 4s ease-in-out infinite paused;
-  }
-  .name-fill > .review-peach::before { animation-delay: -.4s; }
-  .name-fill > .review-lilac::before { animation-delay: -3.4s; }
-  .name-fill > .review-gold::before { animation-delay: -2.4s; }
-  .blurb-name-cursor:hover .name-fill > span::before { animation-play-state: running; }
-}
-
-@keyframes name-palette {
-  0%, 18%, 68%, 100% { opacity: 0; }
-  32%, 56% { opacity: 1; }
-}
-
 @media (forced-colors: active) {
-  .name-fill { display: none; }
   .name-alternates { forced-color-adjust: none; background: CanvasText; }
 }
 
@@ -821,52 +771,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   visibility: hidden;
 }
 
-.blurb-name-cursor-follower {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 10000;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  translate: -50% -50%;
-  transition: opacity 150ms ease-out, visibility 0s 150ms;
-}
-
-.blurb-name-cursor-follower.is-visible {
-  visibility: visible;
-  opacity: 1;
-  transition: opacity 130ms ease-out;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .blurb-name-cursor-follower {
-    scale: 0.55;
-    transition: scale 180ms ease-in, opacity 150ms ease-out, visibility 0s 180ms;
-  }
-
-  .blurb-name-cursor-follower.is-visible {
-    scale: 1;
-    transition: scale 420ms cubic-bezier(0.2, 1.6, 0.35, 1), opacity 130ms ease-out;
-  }
-}
-
-.blurb-name-cursor-follower img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-@media (hover: hover) {
-  .blurb-name-cursor {
-    cursor: none;
-  }
-}
+.blurb-name-cursor { cursor: default; }
 
 /* ==========================================
    BENTO GRID
@@ -2602,59 +2507,78 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   text-wrap: pretty;
 }
 
-/* The page itself is the wall. Layer the photographs on the same square
-   so the seated portrait remains available without JavaScript or motion. */
-.about-room {
+.about-figure {
   position: relative;
   isolation: isolate;
   width: min(100%, 32rem);
-  aspect-ratio: 1;
-  margin: var(--space-lg) auto 0;
+  aspect-ratio: .95;
+  margin: var(--space-md) auto 0;
   pointer-events: none;
   user-select: none;
 }
-.about-room-set,
-.about-room canvas {
+.about-room {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.about-room-set {
-  filter: drop-shadow(-2px 4px 4px rgb(64 38 17 / 12%));
+  /* Keep the seat (730/1254) centred as the entire scene scales. */
+  left: 50%;
+  translate: -58.2% 0;
+  bottom: 0;
+  width: 125%;
+  aspect-ratio: 1;
 }
 .about-seat {
   position: absolute;
   inset: 72% 30% 4% 46%;
-  background: radial-gradient(ellipse 50% 10% at 50% 4%, #100804b3, transparent);
 }
-/* The trainers point outwards. Keep a tight contact at the toe and heel
-   with a softer shadow along the instep, outside the seat's bounds. */
-.about-seat::before,
-.about-seat::after {
+/* Ground the chair and shoes on the night background. The shoes land
+   slightly in front of the chair and stay planted through the sit. */
+[data-theme="dark"] .about-room::before,
+[data-theme="dark"] .about-room::after {
   content: "";
   position: absolute;
-  width: 45%;
-  height: 14%;
-  bottom: 3.65%;
+  inset: 0;
+}
+/* Keep the soft studio light fixed behind the seat, including when
+   reduced motion or a video error shows the extracted last frame. */
+[data-theme="dark"] .about-room::before {
   background:
-    radial-gradient(ellipse 28% 14% at 35% 78%, #392112bb, transparent),
-    radial-gradient(ellipse 21% 19% at 72% 27%, #42251299, transparent),
-    radial-gradient(ellipse 34% 31% at 55% 53%, #51321e80, transparent),
-    radial-gradient(ellipse 50% 48% at 47% 56%, #61432947, transparent);
+    radial-gradient(ellipse 19% 3.5% at 58.2% 92%, #0008, transparent),
+    radial-gradient(ellipse 36% 43% at 53% 44%,
+      #242b3a, #242b3ae5 20%, #242b3a80 50%, #242b3a1b 80%, transparent);
 }
-.about-seat::before { left: -18%; }
-.about-seat::after { right: -15.5%; transform: scaleX(-1); }
-.about-portrait {
+[data-theme="dark"] .about-room::after {
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 7% 1.25% at 45.5% 94%, #000c, transparent),
+    radial-gradient(ellipse 7% 1.25% at 70.9% 94%, #000c, transparent);
+  transition: opacity 180ms ease-out;
+}
+[data-theme="dark"] .about-room.is-waiting:not(.feet-planted)::after {
+  opacity: 0;
+  transition: none;
+}
+.about-room video {
   position: absolute;
-  width: 41.4%;
-  height: auto;
-  left: 37.51%;
-  top: 33%;
-  clip-path: inset(0 0 .45%);
+  left: 58%;
+  bottom: 15%;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
-.about-room:not(.is-entering) canvas,
-.about-room.is-entering :is(.about-portrait, .about-seat) { opacity: 0; }
+.about-chair,
+.about-portrait,
+.about-room canvas {
+  /* The chair centre is 320px into the 1440px crop at 0.84x scene scale. */
+  position: absolute;
+  left: calc(58.2% - 100% * 320 / 1053.36);
+  top: 0;
+  width: calc(100% * 1440 / 1053.36);
+  height: calc(100% * 1056 / 1053.36);
+}
+.about-room:not(.is-waiting) .about-chair,
+.about-room.is-waiting .about-portrait,
+.about-room.is-playing .about-chair {
+  opacity: 0;
+}
 
 @media (min-width: 960px) {
   .about {
@@ -2664,7 +2588,7 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
     column-gap: clamp(2rem, 4vw, 4rem);
     align-items: start;
   }
-  .about-room {
+  .about-figure {
     grid-column: 2;
     grid-row: 1 / 3;
     align-self: center;
