@@ -2380,6 +2380,12 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   box-shadow: none;
 }
 
+@media (max-width: 768px) {
+  #sideProjectsCarousel .side-project-card--desktop .video-frame {
+    width: min(100%, 150cqh);
+  }
+}
+
 /* Keep the wider recording and its poster intact in the shared 3:2 frame. */
 #sideProjectsCarousel [data-side-project="corporate-translate"] :is(video, .video-frame-poster) {
   object-fit: contain;
@@ -2599,6 +2605,17 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   width: calc(100% * 1440 / 1053.36);
   height: calc(100% * 1056 / 1053.36);
 }
+/* The mobile movies include an extra 144px of sky to the left of the
+   original crop. Match the chair centre and scale of the transparent still. */
+.about-room video.about-native {
+  left: calc(58.2% - 100% * 464 / 1053.36);
+  top: 0;
+  bottom: auto;
+  width: calc(100% * 1584 / 1053.36);
+  height: calc(100% * 1056 / 1053.36);
+}
+.about-room.is-playing video.about-native { opacity: 1; }
+
 .about-room:not(.is-waiting) .about-chair,
 .about-room.is-waiting .about-portrait,
 .about-room.is-playing .about-chair {

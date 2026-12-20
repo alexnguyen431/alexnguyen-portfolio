@@ -5,7 +5,10 @@
   if (!scene || reduced.matches || !window.IntersectionObserver) return;
 
   const video = document.createElement('video');
-  const canvas = document.createElement('canvas');
+  // Mobile decodes just one composited movie, with no WebGL texture or
+  // retained canvas backing store for the browser to magnify on pinch.
+  const nativeMovie = matchMedia('(pointer: coarse), (max-width: 959px)').matches;
+  const canvas = nativeMovie ? null : document.createElement('canvas');
   video.muted = true;
   video.playsInline = true;
   video.disablePictureInPicture = true;
@@ -128,7 +131,7 @@
   function showFallback() {
     themeObserver?.disconnect();
     scene.classList.remove('is-waiting', 'is-playing', 'feet-planted');
-    canvas.remove();
+    canvas?.remove();
   }
 
   function finish(event) {
@@ -137,6 +140,8 @@
     trigger.disconnect();
     preload.disconnect();
     pause();
+    // Native playback uses the transparent still extracted from frame 159
+    // so the mobile decoder can be released even while the user zooms.
     // Keep the last decoded frame on the canvas, even when the last
     // video callback was skipped. Releasing the decoder won't clear it.
     if (event?.type === 'ended' && draw && video.readyState >= 2) {
@@ -197,6 +202,10 @@
     try {
       await video.play();
       if (current !== attempt) return;
+      if (nativeMovie) {
+        scene.classList.add('is-playing');
+        return;
+      }
       draw ??= compositor();
       if (!draw) return finish();
       paint();
@@ -221,12 +230,35 @@
   const preload = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting || finished) return;
     preload.disconnect();
-    scene.append(canvas, video);
+    if (canvas) scene.append(canvas, video);
+    else {
+      video.className = 'about-native';
+      scene.append(video);
+    }
     scene.classList.add('is-waiting');
     video.addEventListener('error', finish, { once: true });
     video.addEventListener('ended', finish, { once: true });
-    canvas.addEventListener('webglcontextlost', () => finished ? showFallback() : finish(), { once: true });
-    video.src = 'assets/about/entrance.mp4?v=13';
+    if (nativeMovie) {
+      const root = document.documentElement;
+      const movieURL = () => root.dataset.theme === 'dark'
+        ? 'assets/about/entrance-dark.mp4?v=1'
+        : 'assets/about/entrance-light.mp4?v=1';
+      video.src = movieURL();
+      themeObserver = new MutationObserver(() => {
+        const src = movieURL();
+        if (finished || video.getAttribute('src') === src) return;
+        const time = video.currentTime;
+        pause();
+        scene.classList.remove('is-playing');
+        video.src = src;
+        video.currentTime = time;
+        onVisibility();
+      });
+      themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    } else {
+      canvas.addEventListener('webglcontextlost', () => finished ? showFallback() : finish(), { once: true });
+      video.src = 'assets/about/entrance.mp4?v=14';
+    }
     trigger.observe(scene.querySelector('.about-seat'));
   }, { rootMargin: '700px 0px' });
 
