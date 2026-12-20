@@ -644,8 +644,15 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .28em;
+  flex-wrap: wrap;
+  gap: .3em .8em;
   margin-block: .75em;
+}
+
+.blurb-role {
+  display: inline-flex;
+  align-items: center;
+  gap: .28em;
   white-space: nowrap;
 }
 
@@ -675,13 +682,18 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   align-items: center;
 }
 
+.blurb-roles [data-tip] {
+  --tip-visible: 0;
+  --tip-delay: 0ms;
+}
+
 .blurb-roles [data-tip]::before,
 .blurb-roles [data-tip]::after {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
-  opacity: 0;
+  opacity: var(--tip-visible);
   z-index: 2;
 }
 
@@ -704,14 +716,27 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   white-space: nowrap;
 }
 
-.blurb-employer:focus-visible::before,
-.blurb-employer:focus-visible::after { opacity: 1; }
+.blurb-employer:focus-visible { --tip-visible: 1; }
 
 @media (hover: hover) {
-  .blurb-roles [data-tip]:hover::before,
-  .blurb-roles [data-tip]:hover::after { opacity: 1; }
-  .blurb-employer:has(.blurb-brand:hover)::before,
-  .blurb-employer:has(.blurb-brand:hover)::after { opacity: 0; }
+  .blurb-roles [data-tip]:hover {
+    --tip-visible: 1;
+    --tip-delay: 90ms;
+  }
+  .blurb-employer:has(.blurb-brand:hover) {
+    --tip-visible: 0;
+    --tip-delay: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the pointer and label together, even between adjacent logos. */
+  .blurb-roles [data-tip]::before,
+  .blurb-roles [data-tip]::after {
+    translate: 0 calc(4px - var(--tip-visible) * 4px);
+    transition: opacity 120ms ease-out, translate 220ms cubic-bezier(.22, 1, .36, 1);
+    transition-delay: var(--tip-delay);
+  }
 }
 
 .blurb-employer:focus-visible {
@@ -721,7 +746,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 
 @media (max-width: 520px) {
   .main-blurb .blurb-roles {
-    font-size: min(1em, 5vw);
+    font-size: min(1em, 4.4vw);
     margin-inline: -.5rem;
   }
 }
@@ -965,10 +990,7 @@ html[data-theme="light"] .theme-toggle .icon-moon {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .reviews .project-pagination button[aria-current="true"]::after { opacity: .42; }
-  @media (max-width: 768px) {
-    .project-pagination button[aria-current="true"]::after { opacity: .42; }
-  }
+  .project-pagination button[aria-current="true"]::after { opacity: .42; }
 }
 
 .project-pagination button:focus-visible,
@@ -4268,10 +4290,20 @@ a:is(.review-more, .email-button, .side-project-link),
   transform: translateX(-50%) rotate(45deg);
 }
 .plan-open .plan-tip,
-.fab-hidden .plan-tip,
 .plan-tip[hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .plan-tip { animation: plan-tip-float 2.8s ease-in-out infinite; }
+  .plan-tip {
+    animation: plan-tip-float 2.8s ease-in-out infinite;
+    transition: opacity 220ms ease-out 100ms, translate 320ms cubic-bezier(.22, 1, .36, 1) 100ms;
+  }
+  @starting-style {
+    .plan-tip { opacity: 0; translate: 0 5px; }
+  }
+  .fab-hidden .plan-tip {
+    opacity: 0;
+    translate: 0 5px;
+    transition-delay: 0ms;
+  }
   .plan-tip:is(:hover, :focus-within) { animation-play-state: paused; }
   @keyframes plan-tip-float {
     50% { transform: translate(-50%, -4px); }
@@ -6199,7 +6231,7 @@ html.blurb-reveal-done .intro-screen {
   box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--text-tertiary);
 }
 
-/* Slide the entire pill and its shadow past the bottom edge on short screens. */
+/* Move the tooltip with the pill so its float animation stays continuous. */
 @media (min-width: 769px) {
   #fabNav.fab-past-intro.fab-hidden { visibility: hidden; }
 
@@ -6210,7 +6242,7 @@ html.blurb-reveal-done .intro-screen {
     }
 
     #fabNav.fab-past-intro.fab-hidden:not(.fab-suspended-by-call) {
-      transform: translate(-50%, calc(100% + max(var(--space-md), env(safe-area-inset-bottom, 0px)) + 32px));
+      transform: translate(-50%, calc(100% + max(var(--space-md), env(safe-area-inset-bottom, 0px)) + 72px));
       transition: transform 260ms cubic-bezier(.55, 0, .85, .45), visibility 0s 260ms;
     }
   }

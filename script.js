@@ -2117,7 +2117,6 @@
 
   // Project rows retain native scrolling for touch and trackpads.
   function initCardRow(section, viewport, slides, id) {
-    const usesProgressClock = () => mqMobileIntro.matches && typeof viewport.animate === 'function';
     const heading = section.querySelector('.work-section-head h2');
     viewport.tabIndex = 0;
     viewport.setAttribute('role', 'region');
@@ -2184,8 +2183,10 @@
       }
       if (action !== 'auto') resetProgress();
       viewport.scrollTo({ left: position(index), behavior: reducedMotion.matches ? 'instant' : 'smooth' });
-      if (current === index && usesProgressClock()) schedule();
-      if (action !== 'auto') trackSelection(index, action);
+      if (action !== 'auto') {
+        schedule();
+        trackSelection(index, action);
+      }
     }
 
     viewport.addEventListener('focusin', event => {
@@ -2218,43 +2219,54 @@
 
     const interval = 6500;
     let progress;
+    let startedAt;
+    let remaining = interval;
+
+    function pauseProgress() {
+      if (timer == null) return;
+      clearTimeout(timer);
+      timer = null;
+      remaining = Math.max(0, remaining - (performance.now() - startedAt));
+      progress?.pause();
+    }
 
     function resetProgress() {
-      if (!progress) return;
-      progress.onfinish = null;
-      progress.cancel();
+      pauseProgress();
+      remaining = interval;
+      progress?.cancel();
       progress = null;
     }
 
     function advance() {
+      // Hold the completed line until the incoming card takes over.
+      progress?.finish();
       if (loop) return select(current + 1, 'auto');
       if (current === slides.length - 1) direction = -1;
       if (current === 0) direction = 1;
       select(current + direction, 'auto');
     }
 
+    // One clock for both layouts. Scroll and resize notifications must not
+    // restart the countdown unless a different card actually takes over.
     function schedule() {
-      clearTimeout(timer);
-      if (reducedMotion.matches) resetProgress();
-      if (!inView || hovering || touching || drag || snapFrame || reducedMotion.matches ||
+      if (reducedMotion.matches) return resetProgress();
+      if (!inView || hovering || touching || drag || snapFrame ||
           document.hidden || dialog?.open || (sheet && !sheet.hidden) ||
           section.matches(':has(:focus-visible)') || slides.length < 2) {
-        if (progress && progress.playState === 'running') progress.pause();
+        pauseProgress();
         return;
       }
-      if (!usesProgressClock()) {
-        timer = setTimeout(advance, interval);
-        return;
-      }
-      // The fill itself is the clock. Pausing and resuming preserves elapsed time.
-      if (!progress) {
+      if (timer != null) return;
+      startedAt = performance.now();
+      timer = setTimeout(advance, remaining);
+      if (progress) {
+        progress.play();
+        progress.currentTime = interval - remaining;
+      } else if (typeof buttons[current].firstElementChild?.animate === 'function') {
         progress = buttons[current].firstElementChild.animate(
           [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
           { duration: interval, fill: 'forwards' }
         );
-        progress.onfinish = advance;
-      } else if (progress.playState === 'paused') {
-        progress.play();
       }
     }
 
@@ -2266,15 +2278,21 @@
     if (dialog) new MutationObserver(schedule).observe(dialog, { attributes: true, attributeFilter: ['open'] });
     document.addEventListener('visibilitychange', schedule);
     reducedMotion.addEventListener('change', schedule);
-    mqMobileIntro.addEventListener('change', () => {
-      resetProgress();
+    // A row scrolling under a stationary cursor isn't an intentional hover.
+    section.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse' || event.buttons) return;
+      const overCard = !!event.target.closest('.bento-card, .project-pagination button');
+      if (hovering === overCard) return;
+      hovering = overCard;
       schedule();
-    });
-    section.addEventListener('pointerenter', event => {
-      hovering = event.pointerType === 'mouse';
+    }, { passive: true });
+    function clearHover() {
+      hovering = false;
       schedule();
-    });
-    section.addEventListener('pointerleave', () => { hovering = false; schedule(); });
+    }
+    section.addEventListener('pointerleave', clearHover);
+    section.addEventListener('pointercancel', clearHover);
+    window.addEventListener('blur', clearHover);
     section.addEventListener('focusin', schedule);
     section.addEventListener('focusout', () => requestAnimationFrame(schedule));
     viewport.addEventListener('touchstart', () => {
@@ -2340,7 +2358,9 @@
       lastTime = now;
       lastX = left;
       const width = viewport.clientWidth;
-      if (drag || touching || gesture || snapFrame || !width || reducedMotion.matches || !speed) return;
+      // Use actual scroll motion for every input. Tilt the inner plane only,
+      // keeping drag coordinates and snap targets on the untransformed slide.
+      if (!width || reducedMotion.matches || !speed) return;
 
       // A stronger lean at the edges, easing back to flat when motion stops.
       const tilt = Math.max(-9, Math.min(9, speed * 3.2));
@@ -2414,6 +2434,7 @@
     viewport.addEventListener('pointerdown', function(event) {
       suppressClick = false;
       if (event.pointerType !== 'mouse' || event.button !== 0 || drag) return;
+      hovering = false;
       const interrupted = !!snapFrame;
       stopSnap(interrupted);
       gesture = null;
@@ -2430,8 +2451,6 @@
       if (!drag.active) {
         viewport.setPointerCapture(event.pointerId);
         pointerHoverIntent.suppress();
-        clearTimeout(settle);
-        slides.forEach(slide => slide.style.removeProperty('--carousel-tilt'));
         drag.left = viewport.scrollLeft;
         viewport.classList.add('is-dragging');
         viewport.scrollTo({ left: drag.left, behavior: 'instant' });
@@ -3122,13 +3141,16 @@
     fabNav.addEventListener('focusout', onScrollChrome);
   }
 
+  var navSettleTimer = null;
   function updateFabNav() {
     if (!fabNav) return;
     var suspendedByCall = fabNav.classList.contains('fab-suspended-by-call');
     // The theme switch needs to be reachable from the hero, before scrolling.
     if (!root.classList.contains('blurb-reveal-done')) return;
 
-    if (!suspendedByCall) {
+    // Keep the current visibility as cards pass behind the nav. The active
+    // section and scroll progress still follow the scroll on every frame.
+    if (!suspendedByCall && navSettleTimer === null) {
       var crowded = navCrowdsCards();
       if (crowded) fabNav.classList.add('fab-past-intro');
       fabNav.classList.toggle('fab-hidden', crowded);
@@ -3693,7 +3715,16 @@
       queueSiteHeaderToneUpdate(0);
     }, headerToneSettleDelay);
   }
-  window.addEventListener('scroll', onScrollChrome, { passive: true });
+  window.addEventListener('scroll', function() {
+    if (fabNav && !mqMobileIntro.matches) {
+      clearTimeout(navSettleTimer);
+      navSettleTimer = setTimeout(function() {
+        navSettleTimer = null;
+        updateFabNav();
+      }, 150);
+    }
+    onScrollChrome();
+  }, { passive: true });
   window.addEventListener('resize', function() {
     requestAnimationFrame(updateScrollChrome);
   });
