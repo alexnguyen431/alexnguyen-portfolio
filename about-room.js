@@ -6,7 +6,7 @@
 
   const video = document.createElement('video');
   // Mobile decodes just one composited movie, with no WebGL texture or
-  // retained canvas backing store for the browser to magnify on pinch.
+  // per-frame canvas rendering. Only capture a still on pinch or completion.
   const nativeMovie = matchMedia('(pointer: coarse), (max-width: 959px)').matches;
   const canvas = nativeMovie ? null : document.createElement('canvas');
   video.muted = true;
@@ -111,7 +111,6 @@
     themeObserver = new MutationObserver(relight);
     themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     return time => {
-      if (time >= 3.1) scene.classList.add('feet-planted');
       // Follow the height of the head as Alex lowers into the chair,
       // leans back and settles. All positions are fractions of frame height.
       gl.uniform1f(crown, .078 + .31 * ease(time, 2.94, 4.1)
@@ -130,8 +129,8 @@
 
   const viewport = nativeMovie && window.visualViewport;
   const movieURL = () => document.documentElement.dataset.theme === 'dark'
-    ? 'assets/about/entrance-dark.mp4?v=1'
-    : 'assets/about/entrance-light.mp4?v=1';
+    ? 'assets/about/entrance-dark.mp4?v=5'
+    : 'assets/about/entrance-light.mp4?v=5';
   let frozen, zooming = false, resumeTime = 0, restoreTimer;
 
   function clearFreeze() {
@@ -139,6 +138,28 @@
     frozen.remove();
     frozen.width = frozen.height = 0;
     frozen = null;
+  }
+
+  function holdFrame(width, height) {
+    frozen = document.createElement('canvas');
+    frozen.className = 'about-freeze';
+    frozen.width = width;
+    frozen.height = height;
+    try {
+      const ctx = frozen.getContext('2d', { alpha: false, willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, width, height);
+      scene.append(frozen);
+      return true;
+    } catch {
+      clearFreeze();
+      return false;
+    }
+  }
+
+  function releaseVideo() {
+    video.remove();
+    video.removeAttribute('src');
+    video.load();
   }
 
   // Pinch zoom is browser-native. Take the playing video out of the
@@ -150,22 +171,9 @@
     if (!video.hasAttribute('src')) return;
     resumeTime = video.currentTime;
     if (!frozen && video.readyState >= 2 && scene.classList.contains('is-playing')) {
-      frozen = document.createElement('canvas');
-      frozen.className = 'about-freeze';
-      frozen.width = 1056;
-      frozen.height = 704;
-      try {
-        const ctx = frozen.getContext('2d', { alpha: false, willReadFrequently: true });
-        ctx.drawImage(video, 0, 0, frozen.width, frozen.height);
-        scene.append(frozen);
-      } catch {
-        // Use the extracted still if the browser cannot copy a video frame.
-        return finish();
-      }
+      if (!holdFrame(1056, 704)) return finish();
     }
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
+    releaseVideo();
   }
 
   function checkZoom() {
@@ -188,7 +196,7 @@
 
   function showFallback() {
     themeObserver?.disconnect();
-    scene.classList.remove('is-waiting', 'is-playing', 'feet-planted');
+    scene.classList.remove('is-waiting', 'is-playing');
     canvas?.remove();
   }
 
@@ -206,8 +214,16 @@
     trigger.disconnect();
     preload.disconnect();
     pause();
-    // Native playback uses the transparent still extracted from frame 159
-    // so the mobile decoder can be released even while the user zooms.
+    reduced.removeEventListener('change', finish);
+    document.removeEventListener('visibilitychange', onVisibility);
+
+    // The native movie includes its own background. Cover it with its exact
+    // last frame and give the browser a paint before unloading the decoder.
+    if (nativeMovie && event?.type === 'ended' && video.readyState >= 2 &&
+        holdFrame(video.videoWidth, video.videoHeight)) {
+      requestAnimationFrame(() => requestAnimationFrame(releaseVideo));
+      return;
+    }
     // Keep the last decoded frame on the canvas, even when the last
     // video callback was skipped. Releasing the decoder won't clear it.
     if (event?.type === 'ended' && draw && video.readyState >= 2) {
@@ -220,11 +236,7 @@
     } else {
       showFallback();
     }
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
-    reduced.removeEventListener('change', finish);
-    document.removeEventListener('visibilitychange', onVisibility);
+    releaseVideo();
   }
 
   function pause() {
@@ -320,9 +332,18 @@
       }
       if (viewport && viewport.scale > 1.01) checkZoom();
       else video.src = movieURL();
+      let activeTheme = root.dataset.theme;
       themeObserver = new MutationObserver(() => {
+        if (root.dataset.theme === activeTheme) return;
+        activeTheme = root.dataset.theme;
         const src = movieURL();
-        if (finished || zooming || !video.getAttribute('src') || video.getAttribute('src') === src) return;
+        if (finished) {
+          // The captured background belongs to the previous theme.
+          clearFreeze();
+          showFallback();
+          return;
+        }
+        if (zooming || !video.getAttribute('src') || video.getAttribute('src') === src) return;
         const time = video.currentTime;
         pause();
         scene.classList.remove('is-playing');
@@ -333,7 +354,7 @@
       themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     } else {
       canvas.addEventListener('webglcontextlost', () => finished ? showFallback() : finish(), { once: true });
-      video.src = 'assets/about/entrance.mp4?v=14';
+      video.src = 'assets/about/entrance.mp4?v=18';
     }
     trigger.observe(scene.querySelector('.about-seat'));
   }, { rootMargin: '700px 0px' });

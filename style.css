@@ -2560,32 +2560,14 @@ body.brand-active .carousel-slide .side-project-card .bento-card-desc {
   position: absolute;
   inset: 72% 30% 4% 46%;
 }
-/* Ground the chair and shoes on the night background. The shoes land
-   slightly in front of the chair and stay planted through the sit. */
-[data-theme="dark"] .about-room::before,
-[data-theme="dark"] .about-room::after {
+/* Keep the studio light behind the seat in dark mode. Sole contact
+   is already part of the footage and its extracted frames. */
+[data-theme="dark"] .about-room::before {
   content: "";
   position: absolute;
   inset: 0;
-}
-/* Keep the soft studio light fixed behind the seat, including when
-   reduced motion or a video error shows the extracted last frame. */
-[data-theme="dark"] .about-room::before {
-  background:
-    radial-gradient(ellipse 19% 3.5% at 58.2% 92%, #0008, transparent),
-    radial-gradient(ellipse 36% 43% at 53% 44%,
-      #242b3a, #242b3ae5 20%, #242b3a80 50%, #242b3a1b 80%, transparent);
-}
-[data-theme="dark"] .about-room::after {
-  z-index: -1;
-  background:
-    radial-gradient(ellipse 7% 1.25% at 45.5% 94%, #000c, transparent),
-    radial-gradient(ellipse 7% 1.25% at 70.9% 94%, #000c, transparent);
-  transition: opacity 180ms ease-out;
-}
-[data-theme="dark"] .about-room.is-waiting:not(.feet-planted)::after {
-  opacity: 0;
-  transition: none;
+  background: radial-gradient(ellipse 36% 43% at 53% 44%,
+    #242b3a, #242b3ae5 20%, #242b3a80 50%, #242b3a1b 80%, transparent);
 }
 .about-room video {
   position: absolute;
